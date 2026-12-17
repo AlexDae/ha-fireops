@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -187,3 +189,43 @@ async def test_new_and_vanished_units(
     assert await async_remove_config_entry_device(hass, mock_entry, tank) is True
     assert await async_remove_config_entry_device(hass, mock_entry, kdof) is False
     assert await async_remove_config_entry_device(hass, mock_entry, current) is False
+
+
+async def test_reload_does_not_hit_vehicle_rate_limit(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Neuladen innerhalb einer Minute (z. B. Entität eingeschaltet): keine
+    neue Fahrzeug-Anfrage, die letzten Daten bleiben sichtbar; danach
+    normales Intervall."""
+    mock_api(aioclient_mock, export_units=[export_unit()])
+    await setup_entry(hass, mock_entry)
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
+
+    await tick(hass, freezer, 20)
+    assert await hass.config_entries.async_reload(mock_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
+    assert hass.states.get("sensor.tank_status").state == "FW"
+
+    await tick(hass, freezer, 66)
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 2
+
+
+async def test_reload_after_a_minute_queries_immediately(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Liegt die letzte Anfrage über eine Minute zurück, wird sofort gefragt."""
+    mock_api(aioclient_mock, export_units=[export_unit()])
+    await setup_entry(hass, mock_entry)
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
+
+    memory = mock_entry.runtime_data.units.memory
+    memory.last_request -= timedelta(seconds=70)
+    assert await hass.config_entries.async_reload(mock_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 2

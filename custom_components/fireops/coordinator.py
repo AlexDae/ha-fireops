@@ -30,6 +30,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import (
     FireOpsAccountBlockedError,
@@ -106,10 +107,14 @@ def translate_api_error(err: FireOpsError) -> Exception:
             translation_domain=DOMAIN, translation_key="no_firedepartment"
         )
     if isinstance(err, FireOpsRateLimitError):
+        if err.retry_after is None:
+            return UpdateFailed(
+                translation_domain=DOMAIN, translation_key="rate_limited_unknown"
+            )
         return UpdateFailed(
             translation_domain=DOMAIN,
             translation_key="rate_limited",
-            translation_placeholders={"seconds": str(err.retry_after or "?")},
+            translation_placeholders={"seconds": str(err.retry_after)},
             retry_after=err.retry_after,
         )
     return UpdateFailed(
@@ -222,6 +227,39 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
 # ----------------------------------------------------------------------
 
 
+@dataclass
+class UnitsMemory:
+    """Was der Fahrzeug-Coordinator über ein Neuladen des Eintrags hinweg weiß.
+
+    Hintergrund: Beide Fahrzeug-Endpunkte erlauben nur 1 Anfrage pro Minute.
+    Home Assistant lädt einen Eintrag z. B. jedes Mal neu, wenn man eine
+    standardmäßig deaktivierte Entität einschaltet. Ein frischer Coordinator
+    würde dann sofort fragen und HTTP 429 bekommen. Mit diesem Gedächtnis
+    übernimmt er stattdessen die letzten Daten und fragt erst wieder, wenn
+    die Minute um ist.
+    """
+
+    last_request: datetime | None = None
+    data: dict[str, dict[str, Any]] | None = None
+
+    def requested_recently(self) -> bool:
+        """Liegt die letzte Fahrzeug-Anfrage weniger als ein Intervall zurück?"""
+        if self.last_request is None:
+            return False
+        return dt_util.utcnow() - self.last_request < UNITS_SCAN_INTERVAL
+
+
+def units_memory(hass: HomeAssistant, entry_id: str) -> UnitsMemory:
+    """Gedächtnis des Fahrzeug-Coordinators dieses Eintrags (bis HA-Neustart)."""
+    store: dict[str, UnitsMemory] = hass.data.setdefault(f"{DOMAIN}_units_memory", {})
+    return store.setdefault(entry_id, UnitsMemory())
+
+
+def forget_units_memory(hass: HomeAssistant, entry_id: str) -> None:
+    """Gedächtnis löschen (Eintrag wurde entfernt)."""
+    hass.data.get(f"{DOMAIN}_units_memory", {}).pop(entry_id, None)
+
+
 class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
     """Fahrzeuge: bevorzugt aus der ÖÖLFV-API (mit Position), sonst Operations API."""
 
@@ -239,6 +277,7 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         self.client = client
         self.export_permitted = True
         self.operations_permitted = True
+        self.memory = units_memory(hass, entry.entry_id)
 
     @property
     def permitted(self) -> bool:
@@ -246,6 +285,7 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         return self.export_permitted or self.operations_permitted
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
+        self.memory.last_request = dt_util.utcnow()
         units: list[dict[str, Any]] | None = None
         if self.export_permitted:
             try:
@@ -282,6 +322,7 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         for unit in units:
             if key := unit_key(unit):
                 result[key] = unit
+        self.memory.data = result
         return result
 
 
@@ -384,10 +425,14 @@ class AbsenceCoordinator(FireOpsCoordinator[AbsenceData]):
                 translation_placeholders={"message": str(err)},
             ) from err
         except FireOpsRateLimitError as err:
+            if err.retry_after is None:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="rate_limited_unknown"
+                ) from err
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="rate_limited",
-                translation_placeholders={"seconds": str(err.retry_after or "?")},
+                translation_placeholders={"seconds": str(err.retry_after)},
             ) from err
         except FireOpsError as err:
             raise HomeAssistantError(

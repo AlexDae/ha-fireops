@@ -335,6 +335,7 @@ versehentlich etwas eingecheckt wird – Details in
 | Alle FireOPS-Entitäten „nicht verfügbar“ | Hinweis „Erneut authentifizieren“ prüfen; sonst Log (siehe unten) |
 | Einzelne Sensoren fehlen | Sie sind standardmäßig deaktiviert: Gerät → Entitäten → einschalten |
 | Werte zum letzten Einsatz fehlen teils | ÖÖLFV-Details gibt es nur bis 3 Tage nach Einsatzende |
+| „Too many requests“ im Log | Einzelne Meldungen sind harmlos, die Integration wartet dann so lange wie verlangt. Häufen sie sich, fragt ein anderes Programm mit demselben Konto dieselben Daten ab |
 
 Ausführliches Logging: **Einstellungen → Geräte & Dienste → FireOPS → ⋮ →
 Debug-Protokollierung aktivieren**, oder in `configuration.yaml`:

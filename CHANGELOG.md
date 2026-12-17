@@ -3,6 +3,13 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.4.1] – 2026-12-18
+
+### Behoben
+
+- Fehler „Too many requests … fireops_units“ im Log nach dem Einschalten von Entitäten oder anderem Neuladen. Home Assistant lädt den Eintrag dabei neu, und die Fahrzeug-Abfrage (nur 1 pro Minute erlaubt) wurde sofort wiederholt. Jetzt werden bei einem Neuladen innerhalb einer Minute die letzten Fahrzeugdaten übernommen und erst nach Ablauf der Minute neu gefragt
+- 429 ohne `Retry-After` zeigte „in ? Sekunden“; jetzt eine eigene Meldung
+
 ## [0.4.0] – 2026-12-18
 
 ### Behoben

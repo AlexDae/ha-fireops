@@ -423,3 +423,35 @@ Beispieldaten aus der Spec getestet. Echte Daten lagen nicht vor.
 - Außerdem: Die gewonnenen Informationen (Projekt, API-Eigenheiten,
   Entscheidungen, Best Practices, Arbeitsregeln, Umgebung) auf Wunsch des
   Besitzers im AI-Memory gespeichert – ohne Tokens.
+
+## 2026-12-18 00:40 – 0.4.1: „Too many requests“ bei Fahrzeugen
+
+**Meldung des Besitzers:** Mehrfach „Error fetching fireops_units data: Too
+many requests … Try again in 59/35/49 seconds“.
+
+**Analyse** (Log über HA-MCP gelesen, nur lesend):
+- Die Integration wurde zwischen 00:27 und 00:32 **fünfmal neu geladen**.
+  Ursache laut Log: „Reloading configuration entries because disabled_by
+  changed in entity registry“ – der Besitzer hat standardmäßig deaktivierte
+  Entitäten eingeschaltet; Home Assistant lädt den Eintrag dann jeweils
+  neu.
+- Jeder neue Fahrzeug-Coordinator fragte sofort ab. Die Fahrzeug-Endpunkte
+  erlauben nur 1 Anfrage pro Minute → HTTP 429. Danach jeweils „recovered“,
+  also kein Datenverlust, aber Fehlermeldungen im Log.
+- Nebenbefund: Der Token hat (noch) kein `event:export`; Fahrzeuge kommen
+  daher aus der Operations API, Positionen und ÖÖLFV-Details fehlen. Der
+  Reparatur-Hinweis dazu ist vorhanden.
+- Einmal kam 429 ohne `Retry-After` („in ? Sekunden“).
+
+**Behebung:**
+- `UnitsMemory` in `coordinator.py`: merkt sich je Eintrag Zeitpunkt und
+  Ergebnis der letzten Fahrzeug-Anfrage in `hass.data` (überlebt ein
+  Neuladen, nicht aber einen HA-Neustart). Beim Start: liegt die letzte
+  Anfrage weniger als 65 s zurück, werden die alten Daten übernommen und
+  es wird nicht sofort gefragt; die nächste Abfrage plant der Coordinator
+  nach dem regulären Intervall. Beim Löschen des Eintrags wird das
+  Gedächtnis entfernt.
+- Eigene Meldung „rate_limited_unknown“ ohne Sekundenangabe.
+- Tests: Neuladen nach 20 s → keine neue Anfrage, Werte sichtbar, nächste
+  Anfrage nach dem Intervall; Neuladen nach > 1 Minute → sofortige Anfrage.
+  83 Tests grün.

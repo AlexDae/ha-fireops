@@ -259,6 +259,9 @@
     },
     "no_absence_permission": {
       "message": "The token of this entry lacks the permission absence:manage."
+    },
+    "rate_limited_unknown": {
+      "message": "Too many requests to FireOPS. Try again later."
     }
   },
   "issues": {

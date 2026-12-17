@@ -259,6 +259,9 @@
     },
     "no_absence_permission": {
       "message": "Dem Token dieses Eintrags fehlt die Permission absence:manage."
+    },
+    "rate_limited_unknown": {
+      "message": "Zu viele Anfragen an FireOPS. Bitte etwas später erneut versuchen."
     }
   },
   "issues": {

@@ -77,6 +77,13 @@ Die Einsatzzeiten eines Fahrzeugs (alarmiert, ausgerückt, am Einsatzort …)
 stehen in der ÖÖLFV-Einsatzliste (`units` je Einsatz). Gesucht wird im
 neuesten offenen Einsatz, in dem das Fahrzeug vorkommt.
 
+**Neuladen innerhalb einer Minute:** Home Assistant lädt einen Eintrag u. a.
+jedes Mal neu, wenn man eine deaktivierte Entität einschaltet. Weil die
+Fahrzeug-Endpunkte nur 1 Anfrage pro Minute erlauben, merkt sich
+`UnitsMemory` (in `hass.data`, bis zum HA-Neustart) Zeitpunkt und Daten der
+letzten Fahrzeug-Anfrage. Ein neuer Coordinator übernimmt dann die alten
+Daten und fragt erst nach Ablauf des Intervalls.
+
 Geräte entstehen dynamisch (`async_track_units`), sobald ein Fahrzeug
 auftaucht. Verschwundene Fahrzeuge bleiben „nicht verfügbar“ und dürfen
 über `async_remove_config_entry_device` gelöscht werden; noch gelieferte

@@ -37,6 +37,7 @@ from .coordinator import (
     OperationsCoordinator,
     UnitsCoordinator,
     delete_permission_issues,
+    forget_units_memory,
 )
 from .services import async_setup_services
 
@@ -104,6 +105,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
 
     export_events = ExportEventsCoordinator(hass, entry, client)
     units = UnitsCoordinator(hass, entry, client)
+    if units.memory.requested_recently() and units.memory.data is not None:
+        # Neuladen innerhalb einer Minute: letzte Fahrzeugdaten übernehmen,
+        # statt sofort zu fragen (Limit 1/Minute -> sonst HTTP 429).
+        units.async_set_updated_data(units.memory.data)
 
     entry.runtime_data = FireOpsRuntimeData(operations, export_events, units, absence)
     _async_remove_legacy(hass, entry)
@@ -114,9 +119,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
     entry.async_create_background_task(
         hass, export_events.async_refresh(), f"{DOMAIN}_export_events_first_refresh"
     )
-    entry.async_create_background_task(
-        hass, units.async_refresh(), f"{DOMAIN}_units_first_refresh"
-    )
+    if not units.memory.requested_recently():
+        entry.async_create_background_task(
+            hass, units.async_refresh(), f"{DOMAIN}_units_first_refresh"
+        )
+    # Sonst: Die letzte Fahrzeug-Anfrage ist keine Minute her (Neuladen des
+    # Eintrags). Die Daten von davor wurden oben übernommen; die nächste
+    # Abfrage plant der Coordinator nach dem regulären Intervall.
     return True
 
 
@@ -126,8 +135,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
-    """Beim Löschen auch die Reparatur-Hinweise entfernen."""
+    """Beim Löschen auch die Reparatur-Hinweise und das Gedächtnis entfernen."""
     delete_permission_issues(hass, entry)
+    forget_units_memory(hass, entry.entry_id)
 
 
 async def async_remove_config_entry_device(

@@ -161,7 +161,7 @@ def test_translate_api_error(err, expected, key) -> None:
     [
         (403, BLOCKED, "account_blocked"),
         (403, {"message": "Invalid ability provided."}, "missing_permission"),
-        (429, {"message": "x"}, "rate_limited"),
+        (429, {"message": "x"}, "rate_limited_unknown"),
         (500, {"message": "x"}, "cannot_connect"),
     ],
 )
