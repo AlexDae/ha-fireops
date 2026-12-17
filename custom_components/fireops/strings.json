@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect FireOPS",
+        "description": "Create a personal API token at {token_url} with the permission `operation:read` and paste it here.",
+        "data": {
+          "api_token": "API token"
+        },
+        "data_description": {
+          "api_token": "Personal API token. Only the permission operation:read is needed."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew FireOPS API token",
+        "description": "The stored token is no longer valid or lacks the permission `operation:read`. Create a new token at {token_url} and paste it here.",
+        "data": {
+          "api_token": "API token"
+        },
+        "data_description": {
+          "api_token": "New personal API token with the permission operation:read."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The token is invalid.",
+      "missing_permission": "The token lacks the permission operation:read.",
+      "account_blocked": "The FireOPS user account is blocked. Contact your administrator.",
+      "no_firedepartment": "The user's current team has no fire department assigned.",
+      "rate_limited": "Too many requests. Wait a few seconds and try again.",
+      "cannot_connect": "Could not connect to FireOPS.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "This token is already configured.",
+      "reauth_successful": "The token was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "FireOPS options",
+        "data": {
+          "scan_interval": "Polling interval"
+        },
+        "data_description": {
+          "scan_interval": "How often active operations are fetched. The API allows at most one request every 5 seconds per user account."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "operation_active": {
+        "name": "Operation active"
+      }
+    },
+    "sensor": {
+      "current_operation": {
+        "name": "Current operation"
+      },
+      "active_operations": {
+        "name": "Active operations"
+      }
+    }
+  }
+}

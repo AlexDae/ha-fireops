@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FireOPS verbinden",
+        "description": "Lege unter {token_url} einen persönlichen API-Token mit der Permission `operation:read` an und füge ihn hier ein.",
+        "data": {
+          "api_token": "API-Token"
+        },
+        "data_description": {
+          "api_token": "Persönlicher API-Token. Es wird nur die Permission operation:read benötigt."
+        }
+      },
+      "reauth_confirm": {
+        "title": "FireOPS-API-Token erneuern",
+        "description": "Der gespeicherte Token ist nicht mehr gültig oder hat die Permission `operation:read` nicht. Lege unter {token_url} einen neuen Token an und füge ihn hier ein.",
+        "data": {
+          "api_token": "API-Token"
+        },
+        "data_description": {
+          "api_token": "Neuer persönlicher API-Token mit der Permission operation:read."
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Der Token ist ungültig.",
+      "missing_permission": "Dem Token fehlt die Permission operation:read.",
+      "account_blocked": "Das FireOPS-Benutzerkonto ist gesperrt. Bitte wende dich an den Administrator.",
+      "no_firedepartment": "Dem aktuellen Team des Benutzers ist keine Feuerwehr zugeordnet.",
+      "rate_limited": "Zu viele Anfragen. Bitte ein paar Sekunden warten und erneut versuchen.",
+      "cannot_connect": "Keine Verbindung zu FireOPS möglich.",
+      "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll."
+    },
+    "abort": {
+      "already_configured": "Dieser Token ist bereits eingerichtet.",
+      "reauth_successful": "Der Token wurde aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "FireOPS-Optionen",
+        "data": {
+          "scan_interval": "Abfrage-Intervall"
+        },
+        "data_description": {
+          "scan_interval": "Wie oft die aktiven Einsätze abgefragt werden. Die API erlaubt höchstens eine Anfrage alle 5 Sekunden pro Benutzer-Account."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "operation_active": {
+        "name": "Einsatz aktiv"
+      }
+    },
+    "sensor": {
+      "current_operation": {
+        "name": "Aktueller Einsatz"
+      },
+      "active_operations": {
+        "name": "Aktive Einsätze"
+      }
+    }
+  }
+}

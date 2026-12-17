@@ -1,0 +1,17 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "operation_active": {
+        "default": "mdi:fire-truck"
+      }
+    },
+    "sensor": {
+      "current_operation": {
+        "default": "mdi:fire-alert"
+      },
+      "active_operations": {
+        "default": "mdi:counter"
+      }
+    }
+  }
+}

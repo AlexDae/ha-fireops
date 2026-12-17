@@ -1,0 +1,29 @@
+# Prüft bei jedem Push und Pull Request:
+# - hassfest: offizielle Home-Assistant-Prüfung von manifest.json, Übersetzungen usw.
+# - ruff: Code-Stil
+# - pytest: Tests gegen eine echte Home-Assistant-Installation
+name: Validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements_test.txt
+      - run: ruff check custom_components tests
+      - run: ruff format --check custom_components tests
+      - run: pytest -q
