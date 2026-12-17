@@ -171,3 +171,9 @@ wurde committet:
 | AWS-Secret-Key | detect-secrets |
 
 `pre-commit run --all-files` auf dem aktuellen Stand: alles grün.
+
+**4. GitHub:** Push erfolgreich, Workflow komplett grün – auch der neue Job
+`secrets` (gitleaks über die gesamte Historie). Das Einschalten von
+GitHubs eigenem „Secret scanning“ und „Push protection“ war aus der
+Arbeitsumgebung nicht erlaubt (Repository-Einstellungen sind gesperrt) und
+muss vom Besitzer selbst in den Repository-Einstellungen erfolgen.
