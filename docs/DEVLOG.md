@@ -124,3 +124,6 @@ README, Variante A).
 - Auf GitHub lag bereits ein „Initial commit“ mit einzeiligem README.
   Statt Force-Push wurde er per Merge übernommen; das ausführliche README
   dieses Projekts bleibt erhalten.
+- GitHub-Workflow „Validate“ auf dem Push-Stand: **hassfest bestanden,
+  ruff + Tests bestanden**. Damit ist auch die offizielle Home-Assistant-
+  Prüfung von `manifest.json` und Übersetzungen grün.
