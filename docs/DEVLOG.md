@@ -121,3 +121,6 @@ README, Variante A).
   `https://github.com/AlexDae/ha-fireops` gesetzt, `codeowners` auf
   `@AlexDae`.
 - Bestehende lokale Historie als Remote `origin` verbunden und `main` gepusht.
+- Auf GitHub lag bereits ein „Initial commit“ mit einzeiligem README.
+  Statt Force-Push wurde er per Merge übernommen; das ausführliche README
+  dieses Projekts bleibt erhalten.
