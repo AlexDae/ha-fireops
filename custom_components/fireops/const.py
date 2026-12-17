@@ -10,6 +10,10 @@ LOGGER = logging.getLogger(__package__)
 
 DOMAIN: Final = "fireops"
 
+# Anzeigename der Integration und Titel des Config Entries. Das Gerät heißt
+# weiterhin nur „FireOPS“, damit die Entitäts-IDs kurz und stabil bleiben.
+INTEGRATION_NAME: Final = "FireOPS (unofficial)"
+
 # Basis-URL der FireOPS-API (v1). Laut OpenAPI-Spec gibt es nur diesen
 # Produktiv-Server, deshalb wird sie bei der Einrichtung nicht abgefragt.
 DEFAULT_BASE_URL: Final = "https://einsatz.bfk-perg.at/api/v1"

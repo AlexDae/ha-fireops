@@ -1,6 +1,6 @@
 {
   "domain": "fireops",
-  "name": "FireOPS",
+  "name": "FireOPS (unofficial)",
   "codeowners": ["@AlexDae"],
   "config_flow": true,
   "documentation": "https://github.com/AlexDae/ha-fireops",
@@ -8,5 +8,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/AlexDae/ha-fireops/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.1.1"
 }

@@ -33,7 +33,7 @@ def mock_entry() -> MockConfigEntry:
     """Ein eingerichteter FireOPS-Eintrag."""
     return MockConfigEntry(
         domain=DOMAIN,
-        title="FireOPS",
+        title="FireOPS (unofficial)",
         data={CONF_API_TOKEN: TOKEN},
         unique_id="abc",
     )

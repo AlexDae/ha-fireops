@@ -177,3 +177,35 @@ wurde committet:
 GitHubs eigenem „Secret scanning“ und „Push protection“ war aus der
 Arbeitsumgebung nicht erlaubt (Repository-Einstellungen sind gesperrt) und
 muss vom Besitzer selbst in den Repository-Einstellungen erfolgen.
+
+## 2026-12-17 22:50 – Symbol und Umbenennung (0.1.1)
+
+**Auftrag:** Ein Icon für die Integration; Integration umbenennen in
+„FireOPS (unofficial)“.
+
+**Symbol:**
+- Seit Home Assistant **2026.3** dürfen Custom Integrations ihre Bilder
+  selbst mitbringen, im Ordner `custom_components/<domain>/brand/`
+  (Quelle: Home-Assistant-Developer-Blog vom 24.02.2026, „Custom integrations
+  can now ship their own brand images“). Vorher ging das nur per Pull
+  Request an das `home-assistant/brands`-Repository.
+- Vom Besitzer bereitgestelltes FireOPS-Logo (900 × 900 px, quadratisch)
+  verkleinert auf `brand/icon.png` (256 × 256) und `brand/icon@2x.png`
+  (512 × 512), PNG mit Lanczos-Filter. Hintergrund bleibt dunkelgrau wie im
+  Original, damit es in hellem und dunklem Design gleich gut lesbar ist.
+- Kein separates `logo.png`: ohne Logo verwendet Home Assistant das Symbol.
+- Ältere HA-Versionen ignorieren den Ordner und zeigen einen Platzhalter;
+  die Mindestversion (2025.2) bleibt deshalb unverändert.
+
+**Umbenennung:**
+- `manifest.json` und `hacs.json`: `name` = „FireOPS (unofficial)“.
+- Neuer Eintrag erhält den Titel „FireOPS (unofficial)“ (Konstante
+  `INTEGRATION_NAME` in `const.py`).
+- **Bewusst nicht geändert:** Domain `fireops` und der Gerätename „FireOPS“.
+  Die Entitäts-IDs werden aus dem Gerätenamen gebildet; eine Änderung würde
+  sie verlängern (`…fireops_unofficial_einsatz_aktiv`) und bestehende
+  Automationen brechen.
+- README: deutlicher Hinweis, dass die Integration inoffiziell ist und Name
+  und Logo den Inhabern gehören.
+- Version 0.1.1, CHANGELOG ergänzt. Tests angepasst: 18/18 bestanden,
+  ruff grün.

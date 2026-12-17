@@ -1,4 +1,9 @@
-# FireOPS für Home Assistant
+# FireOPS (unofficial) für Home Assistant
+
+<img src="custom_components/fireops/brand/icon.png" alt="FireOPS" width="96" align="right">
+
+> **Inoffizielle Integration.** Sie wird nicht vom FireOPS-Team entwickelt
+> oder unterstützt. Name und Logo „FireOPS“ gehören ihren Inhabern.
 
 Eigene Home-Assistant-Integration für [FireOPS](https://einsatz.bfk-perg.at).
 Sie zeigt in Home Assistant an, ob deine Feuerwehr gerade im Einsatz ist und
@@ -10,7 +15,8 @@ um welchen Einsatz es sich handelt.
 
 ## Was du bekommst
 
-Nach der Einrichtung gibt es ein Gerät **FireOPS** mit drei Entitäten:
+Nach der Einrichtung gibt es ein Gerät **FireOPS** mit drei Entitäten (das Gerät
+heißt bewusst nur „FireOPS“, damit die Entitäts-IDs kurz bleiben):
 
 | Entität (bei deutscher HA-Sprache) | Typ | Inhalt |
 |---|---|---|
@@ -31,6 +37,13 @@ Bei englischer HA-Sprache heißen die Entitäten `…_operation_active`,
 
 Laufen mehrere Einsätze gleichzeitig, gilt der **zuletzt alarmierte** als
 „aktueller“ Einsatz (nach `firstdispatch_time`).
+
+## Symbol
+
+Das Symbol liegt in `custom_components/fireops/brand/` (`icon.png` 256 px,
+`icon@2x.png` 512 px). Home Assistant zeigt es ab **Version 2026.3** in der
+Integrationsliste an; ältere Versionen zeigen einen Platzhalter, die
+Integration funktioniert trotzdem.
 
 ## Voraussetzungen
 
@@ -66,12 +79,12 @@ Repository privat ist, bitte Variante A verwenden. Ist es öffentlich:
 
 1. HACS → Menü (⋮) → **Benutzerdefinierte Repositories**
 2. URL dieses Repositories eintragen, Typ **Integration**
-3. „FireOPS“ installieren und Home Assistant neu starten
+3. „FireOPS (unofficial)“ installieren und Home Assistant neu starten
 
 ## Einrichtung
 
 1. **Einstellungen → Geräte & Dienste → Integration hinzufügen**
-2. Nach **FireOPS** suchen
+2. Nach **FireOPS (unofficial)** suchen
 3. API-Token einfügen → **Absenden**
 
 Der Token wird dabei sofort geprüft. Mögliche Meldungen:

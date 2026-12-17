@@ -44,6 +44,7 @@ from .api import (
 from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    INTEGRATION_NAME,
     LOGGER,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
@@ -107,7 +108,7 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
 
             if (error := await _async_validate_token(self.hass, token)) is None:
                 return self.async_create_entry(
-                    title="FireOPS", data={CONF_API_TOKEN: token}
+                    title=INTEGRATION_NAME, data={CONF_API_TOKEN: token}
                 )
             errors["base"] = error
 

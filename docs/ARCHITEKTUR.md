@@ -38,7 +38,8 @@ GET /operations/active  ◄───── │ FireOpsClient  │  api.py
 | `binary_sensor.py` | Entität „Einsatz aktiv“ |
 | `sensor.py` | Entitäten „Aktueller Einsatz“ und „Aktive Einsätze“ |
 | `strings.json`, `translations/*.json` | Texte für Dialoge und Entitätsnamen (Englisch als Basis, Deutsch) |
-| `icons.json` | Symbole der Entitäten |
+| `icons.json` | Symbole der Entitäten (Material Design Icons) |
+| `brand/icon.png`, `brand/icon@2x.png` | Symbol der Integration (256/512 px), angezeigt ab HA 2026.3 |
 
 ## Ablauf
 

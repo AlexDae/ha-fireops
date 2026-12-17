@@ -3,6 +3,17 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.1.1] – 2026-12-17
+
+### Geändert
+
+- Anzeigename der Integration: **FireOPS (unofficial)**. Gerät und Entitäts-IDs bleiben unverändert
+- README: Hinweis, dass es sich um eine inoffizielle Integration handelt
+
+### Neu
+
+- Integrations-Symbol (`brand/icon.png`, `brand/icon@2x.png`) aus dem FireOPS-Logo, sichtbar ab Home Assistant 2026.3
+
 ## [0.1.0] – 2026-12-17
 
 ### Neu

@@ -32,7 +32,7 @@ async def test_user_flow_success(
         result["flow_id"], {CONF_API_TOKEN: f"  {TOKEN}  "}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "FireOPS"
+    assert result["title"] == "FireOPS (unofficial)"
     assert result["data"] == {CONF_API_TOKEN: TOKEN}
     assert result["result"].unique_id == _token_unique_id(TOKEN)
 
