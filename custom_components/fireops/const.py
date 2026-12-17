@@ -45,6 +45,14 @@ UNITS_SCAN_INTERVAL: Final = timedelta(seconds=65)
 # Änderungen (setzen/beenden) wird sofort neu abgefragt.
 ABSENCE_SCAN_INTERVAL: Final = timedelta(minutes=5)
 
+# Schalter „Abwesenheit“: Einschalten setzt eine Abwesenheit ab sofort für
+# diese Dauer (Stunden). In den Optionen einstellbar. Die API erlaubt
+# höchstens einen Monat; 720 h = 30 Tage.
+CONF_ABSENCE_DURATION: Final = "absence_duration"
+DEFAULT_ABSENCE_DURATION: Final = 8
+MIN_ABSENCE_DURATION: Final = 1
+MAX_ABSENCE_DURATION: Final = 720
+
 # Bei HTTP 429 wird bei GET-Abfragen höchstens so lange (Sekunden) auf
 # `Retry-After` gewartet und dann genau einmal neu versucht. Längere
 # Wartezeiten übernimmt der Coordinator (nächste Abfrage nach Retry-After).

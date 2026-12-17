@@ -69,10 +69,12 @@
       "init": {
         "title": "FireOPS-Optionen",
         "data": {
-          "scan_interval": "Abfrage-Intervall für aktive Einsätze"
+          "scan_interval": "Abfrage-Intervall für aktive Einsätze",
+          "absence_duration": "Dauer beim Einschalten der Abwesenheit"
         },
         "data_description": {
-          "scan_interval": "Die API erlaubt höchstens eine Anfrage alle 5 Sekunden pro Benutzer-Account. Fahrzeuge werden alle 65 Sekunden abgefragt (API-Limit: einmal pro Minute)."
+          "scan_interval": "Die API erlaubt höchstens eine Anfrage alle 5 Sekunden pro Benutzer-Account. Fahrzeuge werden alle 65 Sekunden abgefragt (API-Limit: einmal pro Minute).",
+          "absence_duration": "Der Schalter „Abwesenheit“ setzt beim Einschalten eine Abwesenheit ab sofort für diese Anzahl Stunden (max. 720 = 30 Tage). Für ein bestimmtes Ende „Abwesend bis“ verwenden."
         }
       }
     }
@@ -89,11 +91,6 @@
     "binary_sensor": {
       "florianstation": {
         "name": "Florianstation besetzt"
-      }
-    },
-    "button": {
-      "end_absence": {
-        "name": "Abwesenheit beenden"
       }
     },
     "datetime": {

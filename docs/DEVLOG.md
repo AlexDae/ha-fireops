@@ -276,3 +276,44 @@ Verhalten bei abgelehntem Token, Aktionen, Datenschutz), ARCHITEKTUR
 **GitHub:** Push von 0.2.0, Workflow komplett grün (secrets, hassfest, tests).
 hassfest akzeptiert damit Geräte-Übersetzungen, Aktionen (`services.yaml`)
 und die neuen Plattformen.
+
+## 2026-12-17 23:30 – Version 0.3.0: Schalter für die Abwesenheit
+
+**Auftrag:** Statt Button „Abwesenheit beenden“ einen Schalter, der den
+aktuellen Status zeigt und die Abwesenheit umschalten kann. „Abwesend bis“
+bleibt.
+
+**Umsetzung:**
+- Neuer Schalter `switch.abwesenheit` (Datei `switch.py`), trägt den
+  Gerätenamen. Zustand = `is_absent` aus `GET /user/absence`.
+- **Ausschalten** = `DELETE /user/absence`.
+- **Einschalten:** Die API braucht zwingend ein Ende (`ends_at`). Ein
+  Schalter liefert keines, daher neue Option **„Dauer beim Einschalten der
+  Abwesenheit“** (1–720 h, Standard 8 h). Gesendet wird nur `ends_at` =
+  jetzt + Dauer, die Abwesenheit beginnt also sofort.
+- Binärsensor „Abwesenheit“ entfällt (der Schalter zeigt denselben Status),
+  ebenso der Button. Beide werden beim Start aus der Entity-Registry
+  entfernt, damit keine „nicht verfügbaren“ Reste bleiben.
+
+**Schutzregeln (eigene Entscheidung):**
+
+| Fall | Verhalten | Warum |
+|---|---|---|
+| Einschalten, Abwesenheit läuft schon | nichts senden | sonst würde z. B. ein Urlaub auf 8 h gekürzt (API ersetzt alle offenen) |
+| Ausschalten, keine Abwesenheit läuft | nichts senden | sonst würde eine nur geplante Abwesenheit gelöscht (API löscht alle offenen) |
+| Ausschalten, Status unbekannt | beenden | im Zweifel tut der Benutzer, was er will |
+
+Grenze, in der README dokumentiert: Ausschalten während einer laufenden
+Abwesenheit beendet laut API auch eine zusätzlich geplante.
+
+**Standarddauer 8 h:** ein Arbeitstag bzw. eine Schicht. Für Urlaub ist
+„Abwesend bis“ oder die Aktion `fireops.set_absence` gedacht.
+
+**Optionen-Dialog:** Das Feld für die Dauer erscheint nur, wenn ein
+User-API-Token eingetragen ist.
+
+**Tests:** 46, alle bestanden. Neu: Schalter ein mit Standard- und
+eingestellter Dauer (Inhalt des POST geprüft), Schalter aus, beide
+Schutzregeln, Entfernen der alten Entitäten, Optionen mit/ohne User-Token.
+Ein erster Testentwurf richtete zwei Einträge nacheinander ein und bekam
+dadurch Entitäts-IDs mit `_2`; in zwei getrennte Tests aufgeteilt.

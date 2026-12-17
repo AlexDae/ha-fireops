@@ -4,19 +4,8 @@
       "operation_active": {
         "default": "mdi:fire-truck"
       },
-      "absent": {
-        "default": "mdi:account-off",
-        "state": {
-          "off": "mdi:account-check"
-        }
-      },
       "florianstation": {
         "default": "mdi:home-account"
-      }
-    },
-    "button": {
-      "end_absence": {
-        "default": "mdi:account-check"
       }
     },
     "datetime": {
@@ -62,6 +51,14 @@
       },
       "absence_upcoming_ends_at": {
         "default": "mdi:calendar-clock"
+      }
+    },
+    "switch": {
+      "absent": {
+        "default": "mdi:account-check",
+        "state": {
+          "on": "mdi:account-off"
+        }
       }
     }
   },

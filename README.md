@@ -64,11 +64,22 @@ liefert, werden „nicht verfügbar“ und können über das Gerät gelöscht we
 
 | Entität | Inhalt |
 |---|---|
-| `binary_sensor.abwesenheit` | `an`, solange du abwesend bist (FireOPS unterdrückt dann laute Benachrichtigungen und lehnt Einsätze automatisch ab) |
+| `switch.abwesenheit` | **Schalter**: zeigt, ob du abwesend bist, und schaltet um. **Ein** = ab sofort abwesend für die eingestellte Dauer (Standard 8 Stunden, siehe Optionen). **Aus** = Abwesenheit sofort beenden. Während einer Abwesenheit unterdrückt FireOPS laute Benachrichtigungen und lehnt Einsätze automatisch ab |
 | `sensor.abwesenheit_beginn` / `_ende` | Zeitraum der aktiven Abwesenheit |
 | `sensor.abwesenheit_geplant_ab` / `_geplant_bis` | eine bevorstehende, geplante Abwesenheit |
-| `datetime.abwesenheit_abwesend_bis` | **Setzen** = ab sofort abwesend bis zu diesem Zeitpunkt |
-| `button.abwesenheit_abwesenheit_beenden` | beendet alle offenen Abwesenheiten sofort |
+| `datetime.abwesenheit_abwesend_bis` | **Setzen** = ab sofort abwesend bis zu genau diesem Zeitpunkt |
+
+**Verhalten des Schalters im Detail:**
+
+- Einschalten, während schon eine Abwesenheit läuft, ändert nichts – ein
+  laufender Urlaub wird also nicht versehentlich auf 8 Stunden gekürzt.
+  Für ein anderes Ende „Abwesend bis“ verwenden.
+- Ausschalten, wenn gerade keine Abwesenheit läuft, ändert nichts – eine
+  nur **geplante** Abwesenheit bleibt erhalten.
+- Ausschalten während einer laufenden Abwesenheit beendet laut API **alle**
+  offenen Abwesenheiten, also auch eine zusätzlich geplante.
+- Das Attribut `ends_at` zeigt das Ende der laufenden Abwesenheit,
+  `turn_on_duration_hours` die eingestellte Dauer.
 
 Dazu gibt es zwei **Aktionen** für Automationen und Skripte:
 
@@ -160,9 +171,13 @@ entfernen. Leere Felder behalten den gespeicherten Token.
 
 ### Optionen
 
-**Geräte & Dienste → FireOPS → Konfigurieren:** Abfrage-Intervall der
-Einsätze (Standard 30 s, erlaubt 10–600 s). Die anderen Intervalle sind fest,
-passend zu den Rate Limits der API:
+**Geräte & Dienste → FireOPS → Konfigurieren:**
+
+- **Abfrage-Intervall** der Einsätze (Standard 30 s, erlaubt 10–600 s)
+- **Dauer beim Einschalten der Abwesenheit** (nur mit User-API-Token;
+  Standard 8 Stunden, erlaubt 1–720 Stunden = 30 Tage)
+
+Die anderen Intervalle sind fest, passend zu den Rate Limits der API:
 
 | Daten | Intervall | API-Limit |
 |---|---|---|

@@ -3,6 +3,18 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.3.0] – 2026-12-17
+
+### Geändert
+
+- Abwesenheit: **Schalter** `switch.abwesenheit` statt Binärsensor und Button. Zeigt den Status; ein = ab sofort abwesend für die eingestellte Dauer, aus = beenden. Einschalten kürzt keine laufende Abwesenheit, Ausschalten löscht keine nur geplante
+- Binärsensor „Abwesenheit“ und Button „Abwesenheit beenden“ entfallen und werden beim Start automatisch aus der Entitätsliste entfernt. Automationen, die sie nutzen, auf `switch.abwesenheit` umstellen
+
+### Neu
+
+- Option **Dauer beim Einschalten der Abwesenheit** (1–720 Stunden, Standard 8), nur mit User-API-Token
+- „Abwesend bis“ und die Aktionen bleiben unverändert
+
 ## [0.2.0] – 2026-12-17
 
 ### Neu

@@ -276,3 +276,37 @@ async def test_options_flow(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert mock_entry.options == {CONF_SCAN_INTERVAL: 60}
     assert mock_entry.runtime_data.operations.update_interval.total_seconds() == 60
+
+
+async def test_options_absence_duration(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry_user: MockConfigEntry,
+) -> None:
+    """Mit User-Token gibt es zusätzlich die Dauer für den Schalter."""
+    mock_entry_user.add_to_hass(hass)
+    _mock_ok(aioclient_mock)
+    await hass.config_entries.async_setup(mock_entry_user.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(mock_entry_user.entry_id)
+    assert "absence_duration" in result["data_schema"].schema
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 30, "absence_duration": 24}
+    )
+    await hass.async_block_till_done()
+    assert mock_entry_user.options == {CONF_SCAN_INTERVAL: 30, "absence_duration": 24}
+
+
+async def test_options_without_user_token_has_no_duration(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Ohne User-Token wird die Dauer nicht angeboten."""
+    mock_entry.add_to_hass(hass)
+    _mock_ok(aioclient_mock)
+    await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(mock_entry.entry_id)
+    assert "absence_duration" not in result["data_schema"].schema

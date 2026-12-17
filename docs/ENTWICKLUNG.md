@@ -21,10 +21,10 @@ Anfragen raus.
 
 | Datei | Inhalt |
 |---|---|
-| `tests/test_config_flow.py` | Einrichtung mit/ohne User-API-Token, alle Fehlermeldungen je Token, Rate Limit, doppelter Token, Reauth fragt nur den abgelehnten Token ab, Neu konfigurieren (User-Token hinzufügen/entfernen), Optionen |
+| `tests/test_config_flow.py` | Einrichtung mit/ohne User-API-Token, alle Fehlermeldungen je Token, Rate Limit, doppelter Token, Reauth fragt nur den abgelehnten Token ab, Neu konfigurieren (User-Token hinzufügen/entfernen), Optionen (Intervall; Dauer nur mit User-Token) |
 | `tests/test_operations.py` | Gerät „Aktiver Einsatz“: kein/ein/drei Einsätze, Platz-Reihenfolge, Ort ohne Adresse, Bezeichnungs-Fallback, altes Gerät entfernt, Serverfehler beim Start, `Retry-After` wird eingehalten, Entladen |
 | `tests/test_units.py` | Ein Gerät je Einheit, Status/Zeit/Position, Florianstation, neue Einheiten, verschwundene Einheiten, unbekannter Code, fehlendes `unit:read` stoppt die Abfrage, 429 beim Start blockiert nichts |
-| `tests/test_absence.py` | Zustände, „Abwesend bis“ setzen (POST-Inhalt), Aktion mit Beginn/Ende, 422-Meldung der API, Beenden per Button und Aktion, Aktion ohne User-Token, 401 beim Schreiben startet Reauth ohne Wiederholung |
+| `tests/test_absence.py` | Zustände, „Abwesend bis“ setzen (POST-Inhalt), Aktion mit Beginn/Ende, 422-Meldung der API, Schalter ein (Standard- und eingestellte Dauer) und aus, Schalter kürzt keine laufende und löscht keine geplante Abwesenheit, alte Entitäten werden entfernt, Aktion ohne User-Token, 401 beim Schreiben startet Reauth ohne Wiederholung |
 | `tests/test_no_endless_retry.py` | **Nachweis:** abgelehnter Token beim Start, im Betrieb und nur beim User-Token – über einen simulierten Tag keine weiteren automatischen Anfragen |
 
 ## Code-Stil

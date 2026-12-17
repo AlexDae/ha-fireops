@@ -19,7 +19,11 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_TOKEN, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -30,10 +34,10 @@ from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
-    Platform.BUTTON,
     Platform.DATETIME,
     Platform.DEVICE_TRACKER,
     Platform.SENSOR,
+    Platform.SWITCH,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -75,6 +79,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
 
     entry.runtime_data = FireOpsRuntimeData(operations, units, absence)
     _async_remove_legacy_device(hass, entry)
+    _async_remove_legacy_entities(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
@@ -102,3 +107,23 @@ def _async_remove_legacy_device(hass: HomeAssistant, entry: FireOpsConfigEntry) 
     registry = dr.async_get(hass)
     if device := registry.async_get_device(identifiers={(DOMAIN, entry.entry_id)}):
         registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+
+
+# Entitäten, die es in früheren Versionen gab und die ersetzt wurden.
+# 0.2.0 -> 0.3.0: Binärsensor „Abwesenheit“ und Button „Abwesenheit beenden“
+# sind im Schalter „Abwesenheit“ aufgegangen.
+LEGACY_ENTITIES: tuple[tuple[str, str], ...] = (
+    (Platform.BINARY_SENSOR, "absence_absent"),
+    ("button", "absence_end_absence"),
+)
+
+
+def _async_remove_legacy_entities(
+    hass: HomeAssistant, entry: FireOpsConfigEntry
+) -> None:
+    """Ersetzte Entitäten aus der Registry entfernen (sonst „nicht verfügbar“)."""
+    registry = er.async_get(hass)
+    for platform, key in LEGACY_ENTITIES:
+        unique_id = f"{entry.entry_id}_{key}"
+        if entity_id := registry.async_get_entity_id(platform, DOMAIN, unique_id):
+            registry.async_remove(entity_id)

@@ -69,10 +69,12 @@
       "init": {
         "title": "FireOPS options",
         "data": {
-          "scan_interval": "Polling interval for active operations"
+          "scan_interval": "Polling interval for active operations",
+          "absence_duration": "Absence duration when switched on"
         },
         "data_description": {
-          "scan_interval": "The API allows at most one request every 5 seconds per user account. Vehicles are fetched every 65 seconds (API limit: once per minute)."
+          "scan_interval": "The API allows at most one request every 5 seconds per user account. Vehicles are fetched every 65 seconds (API limit: once per minute).",
+          "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). Use “Absent until” for a specific end."
         }
       }
     }
@@ -89,11 +91,6 @@
     "binary_sensor": {
       "florianstation": {
         "name": "Florian station occupied"
-      }
-    },
-    "button": {
-      "end_absence": {
-        "name": "End absence"
       }
     },
     "datetime": {

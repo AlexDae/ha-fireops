@@ -13,7 +13,7 @@ GET /operations/active  ◄──────────  OperationsCoordinator
 GET /operations/units   ◄──────────  UnitsCoordinator      (65 s) ─► ein Gerät je Einheit
                     User-API-Token
 GET /user/absence       ◄──────────  AbsenceCoordinator    (5 min)─► Gerät „Abwesenheit“
-POST/DELETE /user/absence ◄────────  Datum/Uhrzeit, Button, Aktionen
+POST/DELETE /user/absence ◄────────  Schalter, Datum/Uhrzeit, Aktionen
 ```
 
 Je Token gibt es einen `FireOpsClient`. Jeder Coordinator macht pro Intervall
@@ -30,11 +30,11 @@ genau **eine** Anfrage, egal wie viele Entitäten an ihm hängen.
 | `__init__.py` | Start: Clients und Coordinators anlegen, Plattformen laden, altes Gerät aus 0.1.x entfernen, Aktionen registrieren |
 | `config_flow.py` | Einrichtung (2 Schritte), Reauth (je Token), Neu konfigurieren, Optionen |
 | `entity.py` | Basisklassen je Gerät, Gerätenamen, dynamisches Anlegen neuer Einheiten |
-| `binary_sensor.py` | Aktiver Einsatz, Florianstation besetzt, Abwesenheit |
+| `binary_sensor.py` | Aktiver Einsatz, Florianstation besetzt |
+| `switch.py` | Schalter „Abwesenheit“: Zustand = `is_absent`, ein = POST für die Dauer aus den Optionen, aus = DELETE |
 | `sensor.py` | Anzahl, Einsatz-Plätze (Art, Ort, Alarmstufe, Alarmierung), Fahrzeugstatus, Abwesenheitszeiten |
 | `device_tracker.py` | Position je Einheit |
 | `datetime.py` | „Abwesend bis“ (setzen = POST) |
-| `button.py` | „Abwesenheit beenden“ (DELETE) |
 | `services.py`, `services.yaml` | Aktionen `fireops.set_absence`, `fireops.end_absence` |
 | `strings.json`, `translations/*.json` | Texte für Dialoge, Geräte, Entitäten, Fehler und Aktionen (Englisch, Deutsch) |
 | `icons.json` | Symbole der Entitäten und Aktionen |
@@ -126,4 +126,9 @@ nichts feststellen (Netzwerkfehler), zeigt er alle.
   gängig und für Automationen robust. Die Spec nennt nicht alle Codes,
   daher kein Enum; Klartext im Attribut `status_text`.
 - **Anruferdaten nie als Attribut** (Datenschutz).
+- **Schalter statt Binärsensor + Button (seit 0.3.0):** Ein Schalter zeigt den
+  Status und schaltet ihn um. Beim Einschalten braucht die API ein Ende –
+  daher eine einstellbare Dauer. Die beiden Schutzregeln (nicht kürzen, keine
+  geplante löschen) verhindern, dass ein Klick im „falschen“ Zustand Daten
+  ändert. Die ersetzten Entitäten werden beim Start aus der Registry entfernt.
 - **Keine externen Python-Pakete:** nur `aiohttp`, das HA mitbringt.

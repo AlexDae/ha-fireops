@@ -123,5 +123,5 @@ async def test_only_user_token_rejected(
     assert _count(aioclient_mock, ABSENCE_URL) == absence_calls
     assert _count(aioclient_mock, ACTIVE_URL) > active_calls
     assert hass.states.get("binary_sensor.aktiver_einsatz").state == STATE_OFF
-    assert hass.states.get("binary_sensor.abwesenheit").state == STATE_UNAVAILABLE
+    assert hass.states.get("switch.abwesenheit").state == STATE_UNAVAILABLE
     assert len(_reauth_flows(hass)) == 1

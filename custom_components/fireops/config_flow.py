@@ -13,7 +13,8 @@ diesen ab. Bis dahin finden keine automatischen Abfragen mit dem
 abgelehnten Token statt.
 
 Neu konfigurieren: beide Tokens ändern, User-API-Token hinzufügen oder
-entfernen. Optionen: Abfrage-Intervall der Einsätze.
+entfernen. Optionen: Abfrage-Intervall der Einsätze und Dauer beim
+Einschalten des Schalters „Abwesenheit“.
 """
 
 from __future__ import annotations
@@ -52,13 +53,17 @@ from .api import (
     FireOpsRateLimitError,
 )
 from .const import (
+    CONF_ABSENCE_DURATION,
     CONF_REMOVE_USER_API_TOKEN,
     CONF_USER_API_TOKEN,
+    DEFAULT_ABSENCE_DURATION,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     INTEGRATION_NAME,
     LOGGER,
+    MAX_ABSENCE_DURATION,
     MAX_SCAN_INTERVAL,
+    MIN_ABSENCE_DURATION,
     MIN_SCAN_INTERVAL,
     TOKEN_URL,
 )
@@ -292,31 +297,53 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class FireOpsOptionsFlow(OptionsFlow):
-    """Optionen: Abfrage-Intervall der aktiven Einsätze."""
+    """Optionen: Abfrage-Intervall und Dauer beim Einschalten der Abwesenheit."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Intervall einstellen."""
-        if user_input is not None:
-            return self.async_create_entry(
-                data={CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL])}
-            )
+        """Optionen einstellen."""
+        options = self.config_entry.options
+        has_absence = bool(self.config_entry.data.get(CONF_USER_API_TOKEN))
 
-        current = self.config_entry.options.get(
-            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-        )
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_SCAN_INTERVAL, default=current): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_SCAN_INTERVAL,
-                        max=MAX_SCAN_INTERVAL,
-                        step=1,
-                        unit_of_measurement="s",
-                        mode=NumberSelectorMode.BOX,
-                    )
+        if user_input is not None:
+            data = {CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL])}
+            if has_absence:
+                data[CONF_ABSENCE_DURATION] = int(user_input[CONF_ABSENCE_DURATION])
+            elif CONF_ABSENCE_DURATION in options:
+                data[CONF_ABSENCE_DURATION] = options[CONF_ABSENCE_DURATION]
+            return self.async_create_entry(data=data)
+
+        schema: dict[Any, Any] = {
+            vol.Required(
+                CONF_SCAN_INTERVAL,
+                default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_SCAN_INTERVAL,
+                    max=MAX_SCAN_INTERVAL,
+                    step=1,
+                    unit_of_measurement="s",
+                    mode=NumberSelectorMode.BOX,
                 )
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)
+            )
+        }
+        # Nur sinnvoll, wenn es den Schalter „Abwesenheit“ gibt.
+        if has_absence:
+            schema[
+                vol.Required(
+                    CONF_ABSENCE_DURATION,
+                    default=options.get(
+                        CONF_ABSENCE_DURATION, DEFAULT_ABSENCE_DURATION
+                    ),
+                )
+            ] = NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_ABSENCE_DURATION,
+                    max=MAX_ABSENCE_DURATION,
+                    step=1,
+                    unit_of_measurement="h",
+                    mode=NumberSelectorMode.BOX,
+                )
+            )
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))
