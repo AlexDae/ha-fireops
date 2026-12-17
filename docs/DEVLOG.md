@@ -71,7 +71,7 @@ ungültig). Das Repository wird lokal mit Git aufgebaut und später gepusht.
 
 ## 2026-12-17 22:35 – Tests
 
-- `tests/test_config_flow.py`: Einrichtung, sieben Fehlerfälle, doppelter
+- `tests/test_config_flow.py`: Einrichtung, sechs Fehlerfälle, doppelter
   Token, Reauth, Optionen
 - `tests/test_init.py`: Entitäten ohne/mit Einsatz, Auswahl des neuesten
   Einsatzes, Bezeichnungs-Fallback, keine Anruferdaten, Setup-Retry,
@@ -101,3 +101,14 @@ eigenen Home Assistant.
 **Hinweis HACS:** HACS kann keine privaten Repositories einbinden. Solange
 das Repository privat ist, wird die Integration manuell kopiert (siehe
 README, Variante A).
+
+## 2026-12-17 22:45 – Übergabe
+
+- Erster Commit auf `main` erstellt.
+- **Offen:** Push auf GitHub. Ein neues Repository konnte aus der
+  Arbeitsumgebung nicht angelegt werden (GitHub-Anmeldung ungültig). Sobald
+  ein leeres privates Repository existiert, wird `main` dorthin gepusht.
+- **Offen:** `documentation` und `issue_tracker` in `manifest.json` zeigen
+  noch auf einen Platzhalter (`fireops-ha/ha-fireops`) und werden auf die
+  echte Repository-URL geändert, sobald sie feststeht.
+- Übergeben als ZIP: komplettes Repository inklusive Git-Historie.
