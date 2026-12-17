@@ -1,32 +1,43 @@
 """Nachweis: Bei „Unauthenticated“ wird NICHT endlos weiter probiert.
 
-Szenarien:
-1. Token schon beim Start ungültig -> genau eine Anfrage, keine weiteren.
-2. Token wird im Betrieb ungültig -> genau eine abgelehnte Anfrage, danach
+1. Token schon beim Start ungültig -> nach der Ablehnung keine Anfragen mehr.
+2. Token wird im Betrieb ungültig -> je Endpunkt höchstens eine Ablehnung
+   (+ die einmalige Prüfung, wenn der Reauth-Dialog geöffnet wird), danach
    Stillstand, egal wie viel Zeit vergeht.
-3. Nur der User-API-Token wird ungültig -> nur die Abwesenheit stoppt,
-   Einsätze laufen weiter.
-In allen Fällen wird genau ein Reauth-Dialog angeboten.
+3. Fehlende optionale Permissions -> je Teil genau ein Versuch.
 """
 
 from __future__ import annotations
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
-from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from .conftest import ABSENCE_URL, ACTIVE_URL, NO_ABSENCE, UNITS_URL
-from .helpers import setup_entry, tick
+from .conftest import (
+    ABSENCE_URL,
+    ACTIVE_URL,
+    EXPORT_EVENTS_URL,
+    EXPORT_UNITS_URL,
+    FORBIDDEN,
+    LAST_URL,
+    UNAUTH,
+    UNITS_URL,
+    mock_api,
+)
+from .helpers import calls, setup_entry, tick
 
-UNAUTH = {"message": "Unauthenticated."}
-ONE_DAY = 24 * 60 * 60
-
-
-def _count(aioclient_mock: AiohttpClientMocker, url: str) -> int:
-    return sum(1 for call in aioclient_mock.mock_calls if str(call[1]) == url)
+ALL_URLS = (
+    ACTIVE_URL,
+    LAST_URL,
+    ABSENCE_URL,
+    EXPORT_EVENTS_URL,
+    EXPORT_UNITS_URL,
+    UNITS_URL,
+)
+ONE_DAY_IN_10_MIN_STEPS = 144
 
 
 def _reauth_flows(hass: HomeAssistant) -> list:
@@ -38,90 +49,74 @@ def _reauth_flows(hass: HomeAssistant) -> list:
 
 
 async def _run_for_a_day(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
-    """Einen Tag in 10-Minuten-Schritten simulieren (144 fällige Abfragen je Coordinator)."""
-    for _ in range(ONE_DAY // 600):
+    for _ in range(ONE_DAY_IN_10_MIN_STEPS):
         await tick(hass, freezer, 600)
 
 
 async def test_unauthenticated_at_startup(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    mock_entry_user: MockConfigEntry,
+    mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """401 beim Start: eine Anfrage, Eintrag wartet auf neuen Token."""
-    aioclient_mock.get(ACTIVE_URL, status=401, json=UNAUTH)
-    aioclient_mock.get(UNITS_URL, status=401, json=UNAUTH)
-    aioclient_mock.get(ABSENCE_URL, status=401, json=UNAUTH)
-    await setup_entry(hass, mock_entry_user)
+    """401 beim Start: Eintrag wartet auf neuen Token, keine weiteren Anfragen."""
+    mock_api(aioclient_mock, statuses={url: (401, UNAUTH) for url in ALL_URLS})
+    await setup_entry(hass, mock_entry)
 
-    assert mock_entry_user.state is ConfigEntryState.SETUP_ERROR
+    assert mock_entry.state is ConfigEntryState.SETUP_ERROR
     assert len(_reauth_flows(hass)) == 1
-    # Der Reauth-Dialog prüft beim Öffnen jeden Token genau einmal.
-    calls_after_setup = aioclient_mock.call_count
-
+    after_setup = aioclient_mock.call_count
     await _run_for_a_day(hass, freezer)
-    assert aioclient_mock.call_count == calls_after_setup
-    assert _count(aioclient_mock, ACTIVE_URL) <= 2
+    assert aioclient_mock.call_count == after_setup
 
 
 async def test_unauthenticated_during_operation(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    mock_entry_user: MockConfigEntry,
+    mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
     """Token wird im Betrieb ungültig: danach keine automatischen Anfragen mehr."""
-    aioclient_mock.get(ACTIVE_URL, json=[])
-    aioclient_mock.get(UNITS_URL, json=[])
-    aioclient_mock.get(ABSENCE_URL, json=NO_ABSENCE)
-    await setup_entry(hass, mock_entry_user)
-    assert mock_entry_user.state is ConfigEntryState.LOADED
+    mock_api(aioclient_mock)
+    await setup_entry(hass, mock_entry)
+    assert mock_entry.state is ConfigEntryState.LOADED
 
     aioclient_mock.clear_requests()
-    aioclient_mock.get(ACTIVE_URL, status=401, json=UNAUTH)
-    aioclient_mock.get(UNITS_URL, status=401, json=UNAUTH)
-    aioclient_mock.get(ABSENCE_URL, status=401, json=UNAUTH)
-
+    mock_api(aioclient_mock, statuses={url: (401, UNAUTH) for url in ALL_URLS})
     await _run_for_a_day(hass, freezer)
 
-    # Jeder Endpunkt höchstens einmal abgelehnt + einmal durch den
-    # Reauth-Dialog geprüft – nicht 144-mal.
-    assert _count(aioclient_mock, ACTIVE_URL) <= 2
-    assert _count(aioclient_mock, UNITS_URL) == 1
-    assert _count(aioclient_mock, ABSENCE_URL) <= 2
+    # Je Endpunkt höchstens: eine Ablehnung im Betrieb + eine Prüfung im
+    # Reauth-Dialog – nicht 144-mal.
+    for url in (ACTIVE_URL, ABSENCE_URL, EXPORT_EVENTS_URL, EXPORT_UNITS_URL):
+        assert len(calls(aioclient_mock, url)) <= 2, url
+    assert calls(aioclient_mock, UNITS_URL) == []
     assert len(_reauth_flows(hass)) == 1
-    assert hass.states.get("binary_sensor.aktiver_einsatz").state == STATE_UNAVAILABLE
-
-    for coordinator in (
-        mock_entry_user.runtime_data.operations,
-        mock_entry_user.runtime_data.units,
-        mock_entry_user.runtime_data.absence,
-    ):
+    assert hass.states.get("binary_sensor.aktueller_einsatz").state == STATE_UNAVAILABLE
+    data = mock_entry.runtime_data
+    for coordinator in (data.operations, data.export_events, data.units, data.absence):
         assert coordinator.update_interval is None
 
 
-async def test_only_user_token_rejected(
+async def test_missing_optional_permissions_tried_once(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
-    mock_entry_user: MockConfigEntry,
+    mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """User-Token ungültig: Abwesenheit stoppt, Einsätze laufen weiter."""
-    aioclient_mock.get(ACTIVE_URL, json=[])
-    aioclient_mock.get(UNITS_URL, json=[])
-    aioclient_mock.get(ABSENCE_URL, status=401, json=UNAUTH)
-    await setup_entry(hass, mock_entry_user)
-
-    assert mock_entry_user.state is ConfigEntryState.LOADED
-    absence_calls = _count(aioclient_mock, ABSENCE_URL)
-    active_calls = _count(aioclient_mock, ACTIVE_URL)
-
-    for _ in range(10):
+    """Nur operation:read: jeder optionale Teil genau einmal versucht, dann Ruhe."""
+    mock_api(
+        aioclient_mock,
+        statuses={
+            url: (403, FORBIDDEN)
+            for url in (ABSENCE_URL, EXPORT_EVENTS_URL, EXPORT_UNITS_URL, UNITS_URL)
+        },
+    )
+    await setup_entry(hass, mock_entry)
+    assert mock_entry.state is ConfigEntryState.LOADED
+    for _ in range(20):
         await tick(hass, freezer, 600)
 
-    assert _count(aioclient_mock, ABSENCE_URL) == absence_calls
-    assert _count(aioclient_mock, ACTIVE_URL) > active_calls
-    assert hass.states.get("binary_sensor.aktiver_einsatz").state == STATE_OFF
-    assert hass.states.get("switch.abwesenheit").state == STATE_UNAVAILABLE
-    assert len(_reauth_flows(hass)) == 1
+    for url in (ABSENCE_URL, EXPORT_EVENTS_URL, EXPORT_UNITS_URL, UNITS_URL):
+        assert len(calls(aioclient_mock, url)) == 1, url
+    assert len(calls(aioclient_mock, ACTIVE_URL)) > 20  # Einsätze laufen weiter
+    assert _reauth_flows(hass) == []

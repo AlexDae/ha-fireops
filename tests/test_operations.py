@@ -1,4 +1,4 @@
-"""Gerät „Aktiver Einsatz“: Plätze, Anzahl, Fehlerfälle."""
+"""Geräte „Aktueller Einsatz“ und „Letzter Einsatz“."""
 
 from __future__ import annotations
 
@@ -6,139 +6,320 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.fireops.const import DOMAIN
 
-from .conftest import ACTIVE_URL, UNITS_URL, operation
-from .helpers import setup_entry, tick
+from .conftest import (
+    ACTIVE_URL,
+    EXPORT_EVENTS_URL,
+    FORBIDDEN,
+    export_event,
+    export_unit,
+    mock_api,
+    operation,
+)
+from .helpers import calls, setup_entry, tick
 
-ACTIVE = "binary_sensor.aktiver_einsatz"
-COUNT = "sensor.aktiver_einsatz_anzahl"
-OP1 = "sensor.aktiver_einsatz_einsatz_1"
-OP2 = "sensor.aktiver_einsatz_einsatz_2"
+CUR = "sensor.aktueller_einsatz"
+PREV = "sensor.letzter_einsatz"
+ACTIVE = "binary_sensor.aktueller_einsatz"
+
+ENDED = operation(
+    id=1,
+    num_1="OLD",
+    sub_eng="Technischer Einsatz",
+    typ_eng="Technisch",
+    firstdispatch_time="2024-06-14T10:00:00+02:00",
+    firedepartment_free_time="2024-06-14T11:30:00+02:00",
+)
 
 
-def _mock(aioclient_mock: AiohttpClientMocker, operations: list) -> None:
-    aioclient_mock.get(ACTIVE_URL, json=operations)
-    aioclient_mock.get(UNITS_URL, json=[])
+def state(hass: HomeAssistant, entity_id: str) -> str:
+    return hass.states.get(entity_id).state
 
 
-async def test_no_operation(
+async def test_no_operation_at_all(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Kein Einsatz: aus, Anzahl 0, beide Plätze „Kein Einsatz“."""
-    _mock(aioclient_mock, [])
+    """Nichts läuft, nichts gab es: beide „Kein Einsatz“."""
+    mock_api(aioclient_mock)
     await setup_entry(hass, mock_entry)
 
-    assert hass.states.get(ACTIVE).state == STATE_OFF
-    assert hass.states.get(COUNT).state == "0"
-    assert hass.states.get(OP1).state == "Kein Einsatz"
-    assert hass.states.get(OP2).state == "Kein Einsatz"
-    assert hass.states.get(f"{OP1}_ort").state == STATE_UNKNOWN
+    assert state(hass, ACTIVE) == STATE_OFF
+    assert state(hass, f"{CUR}_aktive_einsatze") == "0"
+    assert state(hass, f"{CUR}_einsatzart") == "Kein Einsatz"
+    assert state(hass, f"{PREV}_einsatzart") == "Kein Einsatz"
+    assert state(hass, f"{CUR}_gemeinde") == STATE_UNKNOWN
+    assert state(hass, "geo_location.aktueller_einsatz_einsatzort") == STATE_UNKNOWN
 
 
-async def test_device_name_and_legacy_device_removed(
+async def test_only_ended_operation(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Gerät heißt „Aktiver Einsatz“; das alte Gerät „FireOPS“ wird entfernt."""
-    registry = dr.async_get(hass)
-    mock_entry.add_to_hass(hass)
-    registry.async_get_or_create(
-        config_entry_id=mock_entry.entry_id,
-        identifiers={(DOMAIN, mock_entry.entry_id)},
-        name="FireOPS",
-    )
-    _mock(aioclient_mock, [])
+    """Kein laufender Einsatz: aktuell leer, letzter = beendeter mit Ende und Dauer."""
+    mock_api(aioclient_mock, active=[], last=[ENDED])
     await setup_entry(hass, mock_entry)
 
-    assert (
-        registry.async_get_device(identifiers={(DOMAIN, mock_entry.entry_id)}) is None
-    )
-    device = registry.async_get_device(
-        identifiers={(DOMAIN, f"{mock_entry.entry_id}_operations")}
-    )
-    assert device.name == "Aktiver Einsatz"
+    assert state(hass, f"{CUR}_einsatzart") == "Kein Einsatz"
+    assert state(hass, f"{PREV}_einsatzart") == "Technisch"
+    assert state(hass, f"{PREV}_unterart") == "Technischer Einsatz"
+    assert state(hass, "binary_sensor.letzter_einsatz_offen") == STATE_OFF
+    assert state(hass, f"{PREV}_einsatzende") == "2024-06-14T09:30:00+00:00"
+    assert state(hass, f"{PREV}_dauer") == "90"
 
 
-async def test_one_operation(
+async def test_running_operation_with_export_details(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Ein Einsatz belegt Platz 1, Platz 2 bleibt leer."""
-    _mock(aioclient_mock, [operation()])
+    """Laufender Einsatz, ergänzt um ÖÖLFV-Details; letzter = der davor."""
+    running = operation()
+    mock_api(
+        aioclient_mock,
+        active=[running],
+        last=[running, ENDED],
+        export_events=[export_event()],
+        export_units=[export_unit()],
+    )
     await setup_entry(hass, mock_entry)
 
-    assert hass.states.get(ACTIVE).state == STATE_ON
-    state = hass.states.get(OP1)
-    assert state.state == "Brandmeldealarm"
-    assert state.attributes["num_1"] == "M99260527143421"
-    assert not any(
-        k.startswith(("caller", "alternative_caller")) for k in state.attributes
-    )
-    assert hass.states.get(f"{OP1}_ort").state == "Musterstraße 3, Baumgartenberg"
-    assert hass.states.get(f"{OP1}_alarmstufe").state == "1"
-    assert hass.states.get(f"{OP1}_alarmierung").state == "2024-06-15T10:30:15+00:00"
-    assert hass.states.get(OP2).state == "Kein Einsatz"
+    assert state(hass, ACTIVE) == STATE_ON
+    assert state(hass, f"{CUR}_aktive_einsatze") == "1"
+    assert state(hass, f"{CUR}_einsatzart") == "Brandmeldealarm"
+    assert state(hass, f"{CUR}_unterart") == "Brandmeldealarm Objekt"
+    assert state(hass, f"{CUR}_alarmtext") == "Brandmeldealarm ausgelöst"
+    assert state(hass, f"{CUR}_einsatznummer") == "M99260527143421"
+    assert state(hass, f"{CUR}_alarmstufe") == "1"
+    assert state(hass, "binary_sensor.aktueller_einsatz_ubung") == STATE_OFF
+    assert state(hass, f"{CUR}_gemeinde") == "Baumgartenberg"
+    assert state(hass, f"{CUR}_adresse") == "Musterstraße 3"
+    assert state(hass, f"{CUR}_ortsinfo") == "Erdgeschoß"
+    assert state(hass, f"{CUR}_funkgruppe") == "FW-PE-HAUPT"
+    assert state(hass, f"{CUR}_alarmierung") == "2024-06-15T10:30:15+00:00"
+    # Eigenes Fahrzeug mit Rufnamen, fremde Feuerwehr mit Ortsnamen
+    assert state(hass, f"{CUR}_alarmierte_einheiten") == "TANK, Nachbarort"
+    assert state(hass, f"{PREV}_einsatznummer") == "OLD"
+    # Karte: Koordinaten als Entität, Zustand = Entfernung in km
+    geo = hass.states.get("geo_location.aktueller_einsatz_einsatzort")
+    assert geo.attributes["latitude"] == 48.21516
+    assert float(geo.state) > 0
 
 
-async def test_two_and_three_operations(
+async def test_no_data_attributes(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Neuester Einsatz auf Platz 1, zweitneuester auf Platz 2, alle im Attribut."""
-    ops = [
-        operation(
-            id=1,
-            num_1="A",
-            sub_eng="Erster",
-            firstdispatch_time="2024-06-15T10:00:00+02:00",
-        ),
-        operation(
-            id=3,
-            num_1="C",
-            sub_eng="Dritter",
-            firstdispatch_time="2024-06-15T12:00:00+02:00",
-        ),
-        operation(
-            id=2,
-            num_1="B",
-            sub_eng="Zweiter",
-            alarm_lev=2,
-            location=None,
-            firstdispatch_time="2024-06-15T11:00:00+02:00",
-        ),
+    """Keine Daten in Attributen – und nie Anruferdaten."""
+    mock_api(aioclient_mock, active=[operation()], export_events=[export_event()])
+    await setup_entry(hass, mock_entry)
+    # Nur von Home Assistant selbst vergebene Attribute sind erlaubt.
+    allowed = {
+        "friendly_name",
+        "icon",
+        "device_class",
+        "unit_of_measurement",
+        "state_class",
+        "source",
+        "latitude",
+        "longitude",
+        "source_type",
+        "gps_accuracy",
+    }
+    registry = er.async_get(hass)
+    ours = er.async_entries_for_config_entry(registry, mock_entry.entry_id)
+    assert ours
+    for entry in ours:
+        if (st := hass.states.get(entry.entity_id)) is None:
+            continue
+        assert set(st.attributes) <= allowed, (st.entity_id, st.attributes)
+        assert "Mustermann" not in st.state
+        assert "+43123456789" not in st.state
+
+
+async def test_two_running_operations(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Zwei laufen: aktuell = neuerer, letzter = älterer (noch offen)."""
+    new = operation(id=5, num_1="NEU", firstdispatch_time="2024-06-15T12:00:00+02:00")
+    old = operation(id=4, num_1="ALT", firstdispatch_time="2024-06-15T10:00:00+02:00")
+    mock_api(aioclient_mock, active=[old, new], last=[new, old, ENDED])
+    await setup_entry(hass, mock_entry)
+
+    assert state(hass, f"{CUR}_einsatznummer") == "NEU"
+    assert state(hass, f"{CUR}_aktive_einsatze") == "2"
+    assert state(hass, f"{PREV}_einsatznummer") == "ALT"
+    assert state(hass, "binary_sensor.letzter_einsatz_offen") == STATE_ON
+    assert state(hass, f"{PREV}_einsatzende") == STATE_UNKNOWN
+    assert state(hass, f"{PREV}_dauer") == STATE_UNKNOWN
+
+
+async def test_disabled_by_default_and_diagnostic(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Seltene Werte sind angelegt, aber deaktiviert; Kennungen unter Diagnose."""
+    mock_api(aioclient_mock, active=[operation()])
+    await setup_entry(hass, mock_entry)
+    registry = er.async_get(hass)
+    prio = registry.async_get(f"{CUR}_prioritat")
+    assert prio is not None and prio.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(f"{CUR}_prioritat") is None
+    assert registry.async_get(f"{CUR}_einsatzstelle").entity_category == "diagnostic"
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_rare_values(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Die standardmäßig deaktivierten Sensoren liefern die richtigen Werte."""
+    mock_api(aioclient_mock, active=[operation()], export_events=[export_event()])
+    await setup_entry(hass, mock_entry)
+    assert state(hass, f"{CUR}_prioritat") == "1"
+    assert state(hass, f"{CUR}_kategorie") == "BRAND"
+    assert state(hass, f"{CUR}_postleitzahl") == "4342"
+    assert state(hass, f"{CUR}_einsatz_angelegt") == "2024-06-15T10:30:00+00:00"
+    assert state(hass, f"{CUR}_sirenenprogramm") == "FEUER"
+    assert state(hass, f"{CUR}_letzte_massnahme") == "Rettung nachalarmieren – OFFEN"
+    assert state(hass, f"{CUR}_offene_massnahmen") == "1"
+    assert state(hass, f"{CUR}_anrufquelle") == "122"
+    assert state(hass, f"{CUR}_anzahl_einheiten") == "2"
+    assert state(hass, f"{CUR}_einsatzstelle") == "Feuerwehr Baumgartenberg"
+
+
+async def test_without_export_permission(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Ohne event:export: Grunddaten aus der Operations API, Hinweis, kein Polling."""
+    mock_api(
+        aioclient_mock,
+        active=[operation()],
+        statuses={EXPORT_EVENTS_URL: (403, FORBIDDEN)},
+    )
+    await setup_entry(hass, mock_entry)
+
+    assert state(hass, f"{CUR}_einsatzart") == "Brandmeldealarm"
+    assert state(hass, f"{CUR}_adresse") == "Musterstraße 3"
+    assert state(hass, f"{CUR}_funkgruppe") == STATE_UNKNOWN
+    issues = [i for (d, i) in hass.data["issue_registry"].issues if d == DOMAIN]
+    assert f"{mock_entry.entry_id}_missing_event_export" in issues
+    before = len(calls(aioclient_mock, EXPORT_EVENTS_URL))
+    for _ in range(5):
+        await tick(hass, freezer, 31)
+    assert len(calls(aioclient_mock, EXPORT_EVENTS_URL)) == before
+
+
+async def test_slow_export_does_not_block_setup(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Zeitüberschreitung der ÖÖLFV-API: Eintrag läuft, Grunddaten sind da."""
+    mock_api(aioclient_mock, active=[operation()])
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, active=[operation()], statuses={})
+    # ÖÖLFV-Einsätze laufen in eine Zeitüberschreitung
+    aioclient_mock._mocks = [
+        m for m in aioclient_mock._mocks if str(m.url) != EXPORT_EVENTS_URL
     ]
-    _mock(aioclient_mock, ops)
+    aioclient_mock.get(EXPORT_EVENTS_URL, exc=TimeoutError())
     await setup_entry(hass, mock_entry)
-
-    assert hass.states.get(OP1).state == "Dritter"
-    assert hass.states.get(OP2).state == "Zweiter"
-    assert hass.states.get(f"{OP2}_alarmstufe").state == "2"
-    # Ohne Adresse (z. B. fehlende Berechtigung) bleibt die Gemeinde.
-    assert hass.states.get(f"{OP2}_ort").state == "Baumgartenberg"
-    count = hass.states.get(COUNT)
-    assert count.state == "3"
-    assert [op["num_1"] for op in count.attributes["operations"]] == ["C", "B", "A"]
+    assert mock_entry.state is ConfigEntryState.LOADED
+    assert state(hass, f"{CUR}_einsatzart") == "Brandmeldealarm"
 
 
-async def test_title_fallback(
+async def test_legacy_entities_and_devices_removed(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Fehlen Klartexte, wird auf den Code zurückgegriffen."""
-    _mock(aioclient_mock, [operation(sub_eng=None, typ_eng="", event_alarmtext=None)])
+    """Geräte/Entitäten aus 0.1–0.3 werden entfernt."""
+    mock_entry.add_to_hass(hass)
+    entities = er.async_get(hass)
+    devices = dr.async_get(hass)
+    eid = mock_entry.entry_id
+    old_device = devices.async_get_or_create(
+        config_entry_id=eid,
+        identifiers={(DOMAIN, f"{eid}_operations")},
+        name="Aktiver Einsatz",
+    )
+    for platform, key in (
+        ("binary_sensor", "operation_active"),
+        ("sensor", "current_operation"),
+        ("sensor", "operation_location_2"),
+        ("button", "absence_end_absence"),
+    ):
+        entities.async_get_or_create(
+            platform,
+            DOMAIN,
+            f"{eid}_{key}",
+            config_entry=mock_entry,
+            device_id=old_device.id,
+        )
+    mock_api(aioclient_mock)
     await setup_entry(hass, mock_entry)
-    assert hass.states.get(OP1).state == "B0-BMA"
+
+    assert devices.async_get(old_device.id) is None
+    assert (
+        entities.async_get_entity_id("sensor", DOMAIN, f"{eid}_current_operation")
+        is None
+    )
+    assert (
+        entities.async_get_entity_id("button", DOMAIN, f"{eid}_absence_end_absence")
+        is None
+    )
+    assert state(hass, ACTIVE) == STATE_OFF
+
+
+async def test_rate_limit_uses_retry_after(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Langes Retry-After: kein Sofort-Retry, nächster Versuch erst danach."""
+    mock_api(aioclient_mock, active=[operation()])
+    await setup_entry(hass, mock_entry)
+    assert state(hass, ACTIVE) == STATE_ON
+
+    aioclient_mock.clear_requests()
+    mock_api(
+        aioclient_mock,
+        statuses={ACTIVE_URL: (429, {"message": "Too many requests."})},
+    )
+    aioclient_mock._mocks = [
+        m for m in aioclient_mock._mocks if str(m.url) != ACTIVE_URL
+    ]
+    aioclient_mock.get(
+        ACTIVE_URL, status=429, json={"message": "x"}, headers={"Retry-After": "120"}
+    )
+    await tick(hass, freezer, 31)
+    assert state(hass, ACTIVE) == STATE_UNAVAILABLE
+    assert len(calls(aioclient_mock, ACTIVE_URL)) == 1
+    await tick(hass, freezer, 31)
+    assert len(calls(aioclient_mock, ACTIVE_URL)) == 1
+
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock)
+    await tick(hass, freezer, 95)
+    assert state(hass, ACTIVE) == STATE_OFF
 
 
 async def test_setup_retry_on_server_error(
@@ -152,51 +333,13 @@ async def test_setup_retry_on_server_error(
     assert mock_entry.state is ConfigEntryState.SETUP_RETRY
 
 
-async def test_rate_limit_uses_retry_after(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    mock_entry: MockConfigEntry,
-    freezer: FrozenDateTimeFactory,
-) -> None:
-    """Langes Retry-After: kein Sofort-Retry, nächster Versuch erst danach."""
-    _mock(aioclient_mock, [operation()])
-    await setup_entry(hass, mock_entry)
-    assert hass.states.get(ACTIVE).state == STATE_ON
-
-    aioclient_mock.clear_requests()
-    aioclient_mock.get(
-        ACTIVE_URL,
-        status=429,
-        json={"message": "Too many requests."},
-        headers={"Retry-After": "120"},
-    )
-    aioclient_mock.get(UNITS_URL, json=[])
-    await tick(hass, freezer, 31)
-    assert hass.states.get(ACTIVE).state == STATE_UNAVAILABLE
-
-    def active_calls() -> int:
-        return sum(1 for c in aioclient_mock.mock_calls if str(c[1]) == ACTIVE_URL)
-
-    assert active_calls() == 1
-
-    # Normales Intervall (30 s) vergeht – wegen Retry-After noch keine Anfrage.
-    await tick(hass, freezer, 31)
-    assert active_calls() == 1
-
-    # Retry-After (120 s ab der Ablehnung) ist abgelaufen -> wieder Daten.
-    aioclient_mock.clear_requests()
-    _mock(aioclient_mock, [])
-    await tick(hass, freezer, 95)
-    assert hass.states.get(ACTIVE).state == STATE_OFF
-
-
 async def test_unload(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
     """Eintrag lässt sich sauber entladen."""
-    _mock(aioclient_mock, [])
+    mock_api(aioclient_mock)
     await setup_entry(hass, mock_entry)
     assert await hass.config_entries.async_unload(mock_entry.entry_id)
     assert mock_entry.state is ConfigEntryState.NOT_LOADED

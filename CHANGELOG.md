@@ -3,6 +3,30 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.4.0] – 2026-12-18
+
+### Behoben
+
+- **Reauth und „Neu konfigurieren“ scheiterten ab Home Assistant 2026.12**, weil die Integration einen eigenen Update-Listener zusammen mit den Reload-Methoden des Config Flows nutzte. Optionen laden jetzt über `OptionsFlowWithReload` neu
+
+### Neu
+
+- **ÖÖLFV-Export-API**: Adresse, PLZ, Funkgruppe, alarmierte Einheiten, Maßnahmen, Sirenenprogramm, Priorität, Einsatzstelle; Fahrzeugpositionen und Einsatzzeiten je Fahrzeug. Langsame API mit 60 s Zeitüberschreitung, blockiert die Einrichtung nicht
+- Geräte **„Aktueller Einsatz“** (nur laufend) und **„Letzter Einsatz“** (der davor, offen oder beendet, über `/operations/last`) mit je eigenen Sensoren, dazu Einsatzende und Dauer
+- **Einsatzort auf der Karte** (`geo_location`, Zustand = Entfernung in km)
+- Fahrzeuge: Status als Klartext, aktueller Einsatz, alarmiert/übernommen/ausgerückt/am Einsatzort/einsatzbereit um, Funkgruppe, Typ, Kennung, SYBOS-ID
+- **Reparatur-Hinweise** bei fehlenden Permissions
+- Verschwundene Fahrzeuge lassen sich löschen
+- Selten gebrauchte Sensoren standardmäßig deaktiviert, Kennungen unter „Diagnose“
+- Alle Fehlermeldungen übersetzt
+
+### Geändert
+
+- **Ein einziger Token** statt zwei; optionale Permissions werden automatisch erkannt. Bestehende Einträge werden migriert
+- **Keine Attribute mehr** – jeder Wert ist ein eigener Sensor
+- Schalter „Abwesenheit“: Standarddauer **24 h** statt 8 h
+- **Neue Entitäts-IDs** für Einsätze (`…aktueller_einsatz_…`, `…letzter_einsatz_…`); Entitäten und Geräte älterer Versionen werden automatisch entfernt. Automationen müssen angepasst werden
+
 ## [0.3.0] – 2026-12-17
 
 ### Geändert

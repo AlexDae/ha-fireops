@@ -2,7 +2,7 @@
 
 Nachschlagewerk für die Weiterentwicklung. **Vor jeder Änderung an der
 Integration** wird hier nachgesehen und bei Bedarf die aktuelle Quelle
-geprüft (siehe `CLAUDE.md`). Stand der Recherche: 17.12.2026,
+geprüft (siehe `CLAUDE.md`). Stand der Recherche: 18.12.2026,
 Home Assistant 2026.12.
 
 ## Quellen
@@ -14,7 +14,7 @@ Home Assistant 2026.12.
 | [Checkliste](https://developers.home-assistant.io/docs/core/integration-quality-scale/checklist) | Abhaken beim Review |
 | [Skill „ha-integration-knowledge“ aus home-assistant/core](https://skills.sh/home-assistant/core/ha-integration-knowledge) | Regeln, die das Core-Team KI-Assistenten mitgibt |
 | [Brand-Bilder in Custom Integrations](https://developers.home-assistant.io/docs/core/integration/brand_images) | `brand/`-Ordner (ab 2026.3) |
-| [Entwickler-Blog](https://developers.home-assistant.io/blog) | Breaking Changes für Integrationen – vor jeder Version prüfen |
+| [Entwickler-Blog – Archiv](https://developers.home-assistant.io/blog/archive) | Breaking Changes für Integrationen – vor jeder Version prüfen |
 | Skill „home-assistant-best-practices“ des HA-MCP-Servers | Automationen, Helfer, Dashboards (für Beispiele in der Doku und für Änderungen am eigenen HA) |
 
 Custom Integrations werden vom HA-Projekt nicht geprüft, sollen sich aber an
@@ -36,7 +36,17 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 - Integration schlank halten; API-/Protokoll-Code gehört eigentlich in eine
   eigene PyPI-Bibliothek.
 
-## Regeln der Quality Scale und Stand dieser Integration (Version 0.3.0)
+## Breaking Changes aus dem Entwickler-Blog (2026)
+
+| Datum | Änderung | Bedeutung hier |
+|---|---|---|
+| [07.05.2026](https://developers.home-assistant.io/blog/2026/05/07/config-entry-listener-together-with-reloading-methods) | Eigener Update-Listener **plus** Reload-Methoden im Config Flow (`async_update_reload_and_abort`) ab 2026.6 veraltet, **ab 2026.12 Fehler** | Betraf 0.1–0.3 (Reauth/Neu konfigurieren wären auf 2026.12 gescheitert). Seit 0.4.0 kein Listener mehr, Optionen über `OptionsFlowWithReload` |
+| [17.09.2026](https://developers.home-assistant.io/blog/2026/09/17/Use-config-entry-exc-in-migration) | `async_migrate_entry`: bei vorübergehenden Fehlern `ConfigEntryNotReady` werfen, bei Benutzer-Aktion Reparatur-Hinweis | Unsere Migration kann nicht fehlschlagen (reine Datenumstellung) |
+| 15.09.2026 | `DeviceEntry.config_entries` endgültig abgeschafft (ein Gerät = ein Eintrag) | nicht genutzt; alte Geräte werden mit `async_remove_device` gelöscht |
+| 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
+| 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
+
+## Regeln der Quality Scale und Stand dieser Integration (Version 0.4.0)
 
 ✅ erfüllt · ⚠️ teilweise · ❌ offen · ➖ trifft nicht zu
 
@@ -49,7 +59,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `brands` | Branding vorhanden | ✅ `brand/` |
 | `common-modules` | Gemeinsames in eigenen Modulen | ✅ `coordinator.py`, `entity.py` |
 | `config-flow` | Einrichtung über die UI, mit `data_description` | ✅ |
-| `config-flow-test-coverage` | Config Flow vollständig getestet | ⚠️ 96 %, 6 Zeilen ohne Test |
+| `config-flow-test-coverage` | Config Flow vollständig getestet | ✅ 100 % |
 | `dependency-transparency` | Abhängigkeiten nachvollziehbar | ✅ keine |
 | `docs-actions` | Aktionen dokumentiert | ✅ |
 | `docs-triggers`, `docs-conditions` | eigene Trigger/Bedingungen dokumentiert | ➖ keine vorhanden |
@@ -77,7 +87,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `log-when-unavailable` | einmal loggen beim Ausfall, einmal bei Wiederkehr | ✅ macht der `DataUpdateCoordinator` |
 | `parallel-updates` | `PARALLEL_UPDATES` je Plattform | ✅ |
 | `reauthentication-flow` | Reauth über die UI | ✅ |
-| `test-coverage` | > 95 % in **jedem** Modul | ⚠️ gesamt 95 %; `api.py` 89 %, `coordinator.py` 89 %, `entity.py` 93 %, `services.py` 94 % |
+| `test-coverage` | > 95 % in **jedem** Modul | ✅ gesamt 99 %, jedes Modul ≥ 97 % |
 
 ### Gold
 
@@ -88,21 +98,21 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `discovery`, `discovery-update-info` | automatische Erkennung | ➖ Cloud-Dienst |
 | `docs-data-update` | Aktualisierung beschrieben | ✅ Intervall-Tabelle |
 | `docs-examples` | Automations-Beispiele | ✅ |
-| `docs-known-limitations` | bekannte Grenzen | ⚠️ verstreut, kein eigener Abschnitt |
+| `docs-known-limitations` | bekannte Grenzen | ✅ eigener Abschnitt im README |
 | `docs-supported-devices` | unterstützte Geräte | ✅ Einheiten aus der Units API |
 | `docs-supported-functions` | Funktionen/Entitäten | ✅ |
-| `docs-troubleshooting` | Fehlersuche | ⚠️ nur Logging |
+| `docs-troubleshooting` | Fehlersuche | ✅ Tabelle + Logging |
 | `docs-use-cases` | Anwendungsfälle | ⚠️ nur indirekt |
 | `dynamic-devices` | Geräte nach der Einrichtung ergänzen | ✅ neue Einheiten |
-| `entity-category` | passende `EntityCategory` | ❌ z. B. „Letzte Statusänderung“ → Diagnose |
+| `entity-category` | passende `EntityCategory` | ✅ Kennungen, Fahrzeugtyp, Einsatzstelle unter Diagnose |
 | `entity-device-class` | Device Classes nutzen | ✅ Zeitstempel, Belegung |
-| `entity-disabled-by-default` | selten genutzte Entitäten standardmäßig aus | ❌ Kandidaten: Platz-2-Details, letzte Statusänderung |
+| `entity-disabled-by-default` | selten genutzte Entitäten standardmäßig aus | ✅ z. B. Priorität, Maßnahmen, Sirenenprogramm, letzte Statusänderung |
 | `entity-translations` | übersetzte Namen | ✅ |
-| `exception-translations` | übersetzte Fehlermeldungen | ⚠️ Aktionen ja; Meldungen von `UpdateFailed`/`ConfigEntryAuthFailed` noch fest deutsch |
+| `exception-translations` | übersetzte Fehlermeldungen | ✅ auch `UpdateFailed`/`ConfigEntryAuthFailed` |
 | `icon-translations` | Symbole über `icons.json` | ✅ |
 | `reconfiguration-flow` | Neu konfigurieren | ✅ |
-| `repair-issues` | Reparatur-Hinweis, wenn der Benutzer handeln muss | ❌ fehlendes `unit:read` steht nur im Log |
-| `stale-devices` | verschwundene Geräte entfernen | ❌ Einheiten bleiben „nicht verfügbar“; auch manuelles Löschen (`async_remove_config_entry_device`) fehlt |
+| `repair-issues` | Reparatur-Hinweis, wenn der Benutzer handeln muss | ✅ fehlende `event:export`, `unit:read`, `absence:manage` |
+| `stale-devices` | verschwundene Geräte entfernen | ⚠️ manuelles Löschen verschwundener Fahrzeuge möglich, kein automatisches Entfernen |
 
 ### Platin
 
@@ -121,18 +131,11 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 
 ## Offene Punkte – Vorschlag zur Reihenfolge
 
-1. **Diagnose** (`diagnostics.py`, Tokens und persönliche Daten geschwärzt) –
-   hilft sofort bei der Fehlersuche.
-2. **Reparatur-Hinweis** statt Log-Warnung bei fehlendem `unit:read`.
-3. **Verschwundene Einheiten**: manuelles Löschen erlauben, ggf. nach
-   längerer Abwesenheit automatisch entfernen.
-4. **Entity Category / standardmäßig deaktiviert** für Nebenwerte.
-5. **Übersetzte Fehlermeldungen** für Coordinator-Fehler.
-6. **Option „Abfrage-Intervall“ entfernen** (Core-Regel). Achtung: ändert
-   das Verhalten für Benutzer, daher nur nach Rücksprache.
-7. **Testabdeckung** je Modul über 95 %, Config Flow auf 100 %.
-8. **mypy** in die CI.
-9. README: eigene Abschnitte „Bekannte Grenzen“, „Fehlersuche“ (ausführlich),
-   „Anwendungsfälle“.
+1. **Diagnose** (`diagnostics.py`, Token und persönliche Daten geschwärzt).
+2. **Verschwundene Fahrzeuge** nach längerer Zeit automatisch entfernen.
+3. **Option „Abfrage-Intervall“ entfernen** (Core-Regel). Ändert das
+   Verhalten für Benutzer, daher nur nach Rücksprache.
+4. **mypy** in die CI.
+5. `docs-use-cases`: Anwendungsfälle im README beschreiben.
 
 Der maschinenlesbare Stand je Regel steht in `docs/quality_scale.yaml`.

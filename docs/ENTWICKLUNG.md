@@ -21,11 +21,16 @@ Anfragen raus.
 
 | Datei | Inhalt |
 |---|---|
-| `tests/test_config_flow.py` | Einrichtung mit/ohne User-API-Token, alle Fehlermeldungen je Token, Rate Limit, doppelter Token, Reauth fragt nur den abgelehnten Token ab, Neu konfigurieren (User-Token hinzufügen/entfernen), Optionen (Intervall; Dauer nur mit User-Token) |
-| `tests/test_operations.py` | Gerät „Aktiver Einsatz“: kein/ein/drei Einsätze, Platz-Reihenfolge, Ort ohne Adresse, Bezeichnungs-Fallback, altes Gerät entfernt, Serverfehler beim Start, `Retry-After` wird eingehalten, Entladen |
-| `tests/test_units.py` | Ein Gerät je Einheit, Status/Zeit/Position, Florianstation, neue Einheiten, verschwundene Einheiten, unbekannter Code, fehlendes `unit:read` stoppt die Abfrage, 429 beim Start blockiert nichts |
-| `tests/test_absence.py` | Zustände, „Abwesend bis“ setzen (POST-Inhalt), Aktion mit Beginn/Ende, 422-Meldung der API, Schalter ein (Standard- und eingestellte Dauer) und aus, Schalter kürzt keine laufende und löscht keine geplante Abwesenheit, alte Entitäten werden entfernt, Aktion ohne User-Token, 401 beim Schreiben startet Reauth ohne Wiederholung |
-| `tests/test_no_endless_retry.py` | **Nachweis:** abgelehnter Token beim Start, im Betrieb und nur beim User-Token – über einen simulierten Tag keine weiteren automatischen Anfragen |
+| `tests/test_models.py` | Reine Logik: welcher Einsatz aktuell/letzter ist (alle Fälle der Tabelle im README), Zuordnung über Nummer/EID, ÖÖLFV-Verschachtelung, Zeitzone, Randfälle |
+| `tests/test_api.py` | Client: einmaliger Retry bei kurzem 429, Fehler der ÖÖLFV-Endpunkte, Antwortformen, kaputtes JSON, Zeitüberschreitung, Fehlerübersetzung, Schreibfehler |
+| `tests/test_config_flow.py` | Einrichtung mit einem Token, alle Fehlermeldungen, Reauth und Neu konfigurieren, Optionen mit/ohne Abwesenheit, Migration von zwei Tokens, kein Update-Listener |
+| `tests/test_operations.py` | „Aktueller/Letzter Einsatz“ in allen Situationen, ÖÖLFV-Details, keine Daten-Attribute, deaktivierte und Diagnose-Sensoren, ohne `event:export`, langsame ÖÖLFV blockiert nicht, Aufräumen alter Versionen, `Retry-After`, Entladen |
+| `tests/test_units.py` | Fahrzeuge aus der ÖÖLFV mit Position, Einsatzzeiten, Ersatz über die Operations API, ganz ohne Permission, neue/verschwundene Fahrzeuge, Löschen |
+| `tests/test_absence.py` | Schalter (24 h, eingestellte Dauer, Schutzregeln), „Abwesend bis“, Aktionen, 422-Meldung, Reauth beim Schreiben, ohne Permission |
+| `tests/test_no_endless_retry.py` | **Nachweis:** abgelehnter Token beim Start und im Betrieb – über einen simulierten Tag keine weiteren Anfragen; fehlende Permissions je genau ein Versuch |
+
+Die Tests laufen auf GitHub zweimal: mit Python 3.13 (Home Assistant 2026.2)
+und mit Python 3.14 (aktuelles Home Assistant).
 
 ## Code-Stil
 

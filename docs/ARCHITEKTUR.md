@@ -1,134 +1,156 @@
 # Architektur
 
-Dieses Dokument erklärt, wie die Integration aufgebaut ist und warum. Es
-richtet sich an alle, die den Code verstehen oder erweitern wollen.
+Wie die Integration aufgebaut ist und warum. Für alle, die den Code
+verstehen oder erweitern wollen.
 
 ## Überblick
 
 ```
-FireOPS-API                          Home Assistant
-───────────                          ─────────────────────────────────────────────
-                    Operations-Token
-GET /operations/active  ◄──────────  OperationsCoordinator (30 s) ─► Gerät „Aktiver Einsatz“
-GET /operations/units   ◄──────────  UnitsCoordinator      (65 s) ─► ein Gerät je Einheit
-                    User-API-Token
-GET /user/absence       ◄──────────  AbsenceCoordinator    (5 min)─► Gerät „Abwesenheit“
-POST/DELETE /user/absence ◄────────  Schalter, Datum/Uhrzeit, Aktionen
+FireOPS                                   Home Assistant
+───────                                   ─────────────────────────────────────────────
+                         ein Token
+/operations/active ┐                      ┌► Aktueller Einsatz ┐
+/operations/last   ┘──► OperationsCoordinator (30 s, Auslöser)  ├─ OperationView
+/ooelfv/export/events ► ExportEventsCoordinator (30 s, langsam) ┤  (Zusammenführung
+                                          └► Letzter Einsatz   ┘   über num_1/eid)
+/ooelfv/export/units  ┐
+/operations/units     ┘► UnitsCoordinator (65 s) ─► ein Gerät je Fahrzeug
+/user/absence ◄──────► AbsenceCoordinator (5 min) ─► Abwesenheit (Schalter, Datum, Aktionen)
 ```
 
-Je Token gibt es einen `FireOpsClient`. Jeder Coordinator macht pro Intervall
-genau **eine** Anfrage, egal wie viele Entitäten an ihm hängen.
+Alle Abfragen nutzen **einen** `FireOpsClient` mit **einem** Token. Jeder
+Coordinator macht pro Intervall genau eine Abfrage (Operations: zwei
+Endpunkte), egal wie viele Entitäten an ihm hängen.
 
 ## Dateien
 
 | Datei | Aufgabe |
 |---|---|
-| `manifest.json` | Metadaten: Domain `fireops`, Version, `config_flow: true`, `iot_class: cloud_polling` |
-| `const.py` | Alle Konstanten: URLs, Endpunkte, Intervalle, Anzahl Einsatz-Plätze, Statustexte |
-| `api.py` | HTTP-Client (ein Token je Instanz), übersetzt HTTP-Fehler in eigene Ausnahmen |
-| `coordinator.py` | Die drei Coordinators, Sortierung der Einsätze, Fehler → HA-Fehler, Schreiben der Abwesenheit |
-| `__init__.py` | Start: Clients und Coordinators anlegen, Plattformen laden, altes Gerät aus 0.1.x entfernen, Aktionen registrieren |
-| `config_flow.py` | Einrichtung (2 Schritte), Reauth (je Token), Neu konfigurieren, Optionen |
-| `entity.py` | Basisklassen je Gerät, Gerätenamen, dynamisches Anlegen neuer Einheiten |
-| `binary_sensor.py` | Aktiver Einsatz, Florianstation besetzt |
-| `switch.py` | Schalter „Abwesenheit“: Zustand = `is_absent`, ein = POST für die Dauer aus den Optionen, aus = DELETE |
-| `sensor.py` | Anzahl, Einsatz-Plätze (Art, Ort, Alarmstufe, Alarmierung), Fahrzeugstatus, Abwesenheitszeiten |
-| `device_tracker.py` | Position je Einheit |
-| `datetime.py` | „Abwesend bis“ (setzen = POST) |
-| `services.py`, `services.yaml` | Aktionen `fireops.set_absence`, `fireops.end_absence` |
-| `strings.json`, `translations/*.json` | Texte für Dialoge, Geräte, Entitäten, Fehler und Aktionen (Englisch, Deutsch) |
-| `icons.json` | Symbole der Entitäten und Aktionen |
-| `brand/icon.png`, `brand/icon@2x.png` | Symbol der Integration (256/512 px), angezeigt ab HA 2026.3 |
+| `manifest.json` | Metadaten: Domain `fireops`, Version, `config_flow`, `cloud_polling` |
+| `const.py` | Konstanten: URLs, Endpunkte, Permissions, Intervalle, Zeitüberschreitungen |
+| `api.py` | HTTP-Client, übersetzt HTTP-Fehler in eigene Ausnahmen; ÖÖLFV mit 60 s Zeitüberschreitung |
+| `models.py` | Reine Logik ohne HA-Abhängigkeiten: welcher Einsatz aktuell/letzter ist, Zuordnung zur ÖÖLFV, alle Werte (`OperationView`), Fahrzeughilfen |
+| `coordinator.py` | Die vier Coordinators, Berechtigungen, Reparatur-Hinweise, Fehlerübersetzung, Schreiben der Abwesenheit |
+| `__init__.py` | Start, Migration (v1→v2), Aufräumen alter Entitäten/Geräte, Löschen verschwundener Fahrzeuge |
+| `config_flow.py` | Einrichtung (ein Token), Reauth, Neu konfigurieren, Optionen (`OptionsFlowWithReload`) |
+| `entity.py` | Basisklassen je Geräteart, Hören auf mehrere Coordinators, dynamische Fahrzeug-Entitäten |
+| `sensor.py` | Alle Sensoren über Entity Descriptions (ein Eintrag = ein Sensor) |
+| `binary_sensor.py` | Aktueller Einsatz, Übung, Offen, Florianstation |
+| `geo_location.py` | Einsatzort auf der Karte (Zustand = Entfernung in km) |
+| `device_tracker.py` | Fahrzeugposition |
+| `switch.py`, `datetime.py`, `services.py` | Abwesenheit |
+| `strings.json`, `translations/*.json` | Texte (Englisch, Deutsch): Dialoge, Geräte, Entitäten, Fehler, Reparatur-Hinweise, Aktionen |
+| `icons.json` | Symbole |
+| `brand/` | Symbol der Integration |
 
-## Geräte
+## Aktueller und letzter Einsatz
 
-| Gerät | Kennung | Warum so |
-|---|---|---|
-| Aktiver Einsatz | `<entry_id>_operations` | Ein festes Gerät mit **festen Plätzen** statt ein Gerät je Einsatz: Entitäts-IDs bleiben gleich, Automationen funktionieren immer. Ein Gerät pro Einsatz würde bei jedem Einsatz neue Entitäten erzeugen und den Gerätebestand füllen |
-| je Einheit | `<entry_id>_unit_<unid>` | Fahrzeuge sind echte, dauerhafte Dinge – ein Gerät je Fahrzeug passt zu HA. `unid` ist die stabile ELS-Kennung |
-| Abwesenheit | `<entry_id>_absence` | Gehört zum User-Token, nicht zur Feuerwehr |
+`OperationsData` (in `models.py`) hält `active` und `last`:
 
-### Einsatz-Plätze
+- **current** = in `active` der mit der spätesten Alarmierungszeit
+  (`firstdispatch_time`, ersatzweise `create_time`, `created_at`, dann `id`).
+- **previous** = aus `active` ∪ `last` (doppelte nach `id` entfernt) ohne
+  `current` der neueste – egal ob offen oder beendet.
+- **offen** = in `active` enthalten.
 
-`OPERATION_SLOTS = 2`. Die Einsätze werden nach `firstdispatch_time`
-(ersatzweise `create_time`, `created_at`, dann `id`) absteigend sortiert.
-Platz 1 = neuester, Platz 2 = zweitneuester. Alle Einsätze, auch ab dem
-dritten, stehen im Attribut `operations` des Sensors „Anzahl“. Die Anzahl
-der Plätze lässt sich über die Konstante erhöhen.
+Die Operations API ist der **Taktgeber**: Sie ist schnell und entscheidet,
+was „aktuell“ ist. Die ÖÖLFV-Daten ergänzen nur Details. Dadurch kommt eine
+Alarmierung so schnell an wie bisher, auch wenn die ÖÖLFV-API langsam ist.
 
-Platz 1 übernimmt die unique_id `current_operation` aus 0.1.x, „Einsatz
-aktiv“ und „Anzahl“ behalten ihre unique_ids ebenfalls. Bestehende
-Installationen behalten dadurch ihre Entitäts-IDs.
+`OperationView` vereint beide Quellen. Jede Eigenschaft nimmt zuerst den
+Wert der Operations API und fällt auf die ÖÖLFV zurück (oder umgekehrt, wo
+die ÖÖLFV genauer ist, z. B. Straße + Hausnummer).
+
+### Zeiten der ÖÖLFV-API
+
+Die ÖÖLFV-API liefert Zeiten ohne Zeitzone (`2026-07-18 19:20:00`). Sie
+werden als `Europe/Vienna` gelesen – unabhängig von der Zeitzone des
+Home Assistant.
+
+## Fahrzeuge
+
+`UnitsCoordinator` fragt **ÖÖLFV-Units** ab (mit Position, SYBOS-ID). Fehlt
+`event:export`, schaltet er einmalig auf `/operations/units` um und fragt
+die ÖÖLFV nie wieder. Fehlen beide Permissions, werden Fahrzeuge abgeschaltet.
+
+Die Einsatzzeiten eines Fahrzeugs (alarmiert, ausgerückt, am Einsatzort …)
+stehen in der ÖÖLFV-Einsatzliste (`units` je Einsatz). Gesucht wird im
+neuesten offenen Einsatz, in dem das Fahrzeug vorkommt.
+
+Geräte entstehen dynamisch (`async_track_units`), sobald ein Fahrzeug
+auftaucht. Verschwundene Fahrzeuge bleiben „nicht verfügbar“ und dürfen
+über `async_remove_config_entry_device` gelöscht werden; noch gelieferte
+nicht.
+
+## Berechtigungen und Reparatur-Hinweise
+
+| Permission | fehlt → |
+|---|---|
+| `operation:read` | Einrichtung scheitert bzw. Reauth (Pflicht) |
+| `event:export` | ÖÖLFV aus, Fahrzeuge aus der Operations API, Hinweis `missing_event_export` |
+| `unit:read` (und kein `event:export`) | Fahrzeuge aus, Hinweis `missing_unit_read` |
+| `absence:manage` | Gerät „Abwesenheit“ wird nicht angelegt, Hinweis `missing_absence_manage` |
+
+Erkannt wird an HTTP 403 (ohne „blocked“ in der Meldung). Der betroffene
+Coordinator setzt `update_interval = None` – genau ein Versuch, keine
+Wiederholung. Beim nächsten Start (Neu laden) werden die Hinweise gelöscht
+und neu geprüft.
 
 ## Fehlerbehandlung
 
-| HTTP | Ausnahme (`api.py`) | Reaktion |
+| HTTP | Ausnahme | Reaktion |
 |---|---|---|
 | 200/201 | – | Daten übernehmen |
-| 401 | `FireOpsAuthError` | **Polling dieses Coordinators endgültig aus**, Reauth-Dialog |
-| 403 (Permission) | `FireOpsPermissionError` | wie 401 – Ausnahme Fahrzeuge (siehe unten) |
-| 403 (gesperrt) | `FireOpsAccountBlockedError` | vorübergehend, nächster Versuch im Intervall |
+| 401 | `FireOpsAuthError` | **Polling dieses Coordinators aus**, Reauth |
+| 403 Pflicht-Permission | `FireOpsPermissionError` | wie 401 |
+| 403 optionale Permission | `FireOpsPermissionError` | Teil aus, Reparatur-Hinweis |
+| 403 gesperrt | `FireOpsAccountBlockedError` | vorübergehend |
 | 422 Einsätze/Fahrzeuge | `FireOpsNoFiredepartmentError` | vorübergehend |
-| 422 Abwesenheit setzen | `FireOpsUnprocessableError` | Meldung der API wird dem Benutzer gezeigt |
+| 422 Abwesenheit setzen | `FireOpsUnprocessableError` | Meldung der API anzeigen |
 | 429 | `FireOpsRateLimitError` | ≤ 10 s: einmal warten und neu (nur GET); sonst nächste Abfrage erst nach `Retry-After` |
 | sonst / Timeout | `FireOpsConnectionError` | vorübergehend |
 
+Alle Meldungen sind übersetzt (`exceptions` in `strings.json`).
+
 ### Keine endlosen Versuche bei „Unauthenticated“
 
-Anforderung: Kommt 401, darf nicht endlos weiter probiert werden. Umsetzung
-auf drei Ebenen:
-
 1. **Client:** 401/403 werden nie wiederholt.
-2. **Coordinator:** Bei einem Anmeldefehler setzt `FireOpsCoordinator._api_error`
-   `update_interval = None` und wirft `ConfigEntryAuthFailed`. Home Assistant
-   plant danach selbst keine Abfrage mehr; ohne Intervall bleibt es auch
-   dabei, wenn sich später noch eine Entität anmeldet (sonst würde HA
-   genau dann wieder eine Abfrage einplanen).
-3. **Reauth:** Erst ein neuer Token lädt den Eintrag neu, mit frischen
-   Coordinators.
+2. **Coordinator:** Bei Anmeldefehler `update_interval = None` +
+   `ConfigEntryAuthFailed`. HA plant danach keine Abfrage mehr – auch nicht,
+   wenn sich später noch eine Entität anmeldet.
+3. **Reauth:** Erst ein neuer Token lädt den Eintrag mit frischen
+   Coordinators neu.
 
-Beim Start gilt: Lehnt FireOPS den Operations-Token ab, bleibt der Eintrag im
-Zustand „Einrichtung fehlgeschlagen“ – Home Assistant versucht bei
-Anmeldefehlern nicht automatisch erneut.
+Nachweis: `tests/test_no_endless_retry.py`.
 
-Nachgewiesen in `tests/test_no_endless_retry.py`: ein simulierter Tag
-(in 10-Minuten-Schritten, also 144 fällige Abfragen je Coordinator) mit abgelehntem Token erzeugt höchstens eine abgelehnte
-Anfrage je Endpunkt plus die eine Prüfung durch den Reauth-Dialog.
+## Start-Ablauf
 
-### Fahrzeuge ohne `unit:read`
+1. Reparatur-Hinweise des Eintrags löschen (werden neu geprüft).
+2. Einsätze abfragen – **blockierend**, entscheidet über Erfolg.
+3. Abwesenheit abfragen (schnell) – ohne Permission kein Gerät.
+4. Plattformen laden.
+5. ÖÖLFV-Einsätze und Fahrzeuge als **Hintergrund-Aufgaben** – die
+   Einrichtung wartet nicht auf die langsame API.
 
-Fehlt nur diese Permission, ist das kein Grund für einen neuen Token. Der
-`UnitsCoordinator` schreibt einmal eine Warnung ins Log, setzt `permitted =
-False` und fragt nie wieder ab. Einsätze laufen normal weiter.
+## Updates von älteren Versionen
 
-### Abfragen beim Start
-
-Nur die aktiven Einsätze entscheiden, ob der Eintrag startet. Fahrzeuge und
-Abwesenheit werden danach mit `async_refresh()` geholt, ein Fehler dort
-blockiert nichts. Fahrzeug-Geräte entstehen, sobald die ersten Daten da sind
-(z. B. nach einem 429 direkt nach einem Neustart).
-
-## Reauth: welcher Token?
-
-Home Assistant sagt beim Reauth nicht, welcher Coordinator den Fehler
-ausgelöst hat. Der Dialog prüft deshalb beim Öffnen jeden gespeicherten Token
-genau einmal und zeigt nur die Felder der abgelehnten Tokens. Lässt sich
-nichts feststellen (Netzwerkfehler), zeigt er alle.
+- **Migration v1 → v2** (`async_migrate_entry`): zweiter Token aus 0.2/0.3
+  wird verworfen.
+- **Aufräumen** (`_async_remove_legacy`): Entitäten und Geräte früherer
+  Versionen („FireOPS“, „Aktiver Einsatz“, Plätze 1/2, Binärsensor und
+  Button der Abwesenheit) werden entfernt.
 
 ## Bewusste Entscheidungen
 
-- **User-API-Token optional:** Viele brauchen nur Einsätze. Abgefragt wird er
-  immer (Schritt 2), leer lassen überspringt.
-- **Zwei Tokens statt einem:** Die Operations-Daten sollten von einem eigenen
-  Account kommen (Rate Limit pro Account), die Abwesenheit gehört aber zum
-  persönlichen Account. Wer will, trägt denselben Token zweimal ein.
-- **Fahrzeugstatus als Code:** `FW`, `AU`, `AE` sind in Feuerwehrkreisen
-  gängig und für Automationen robust. Die Spec nennt nicht alle Codes,
-  daher kein Enum; Klartext im Attribut `status_text`.
-- **Anruferdaten nie als Attribut** (Datenschutz).
-- **Schalter statt Binärsensor + Button (seit 0.3.0):** Ein Schalter zeigt den
-  Status und schaltet ihn um. Beim Einschalten braucht die API ein Ende –
-  daher eine einstellbare Dauer. Die beiden Schutzregeln (nicht kürzen, keine
-  geplante löschen) verhindern, dass ein Klick im „falschen“ Zustand Daten
-  ändert. Die ersetzten Entitäten werden beim Start aus der Registry entfernt.
+- **Kein Update-Listener.** Seit HA 2026.12 ist ein eigener Listener zusammen
+  mit `async_update_reload_and_abort` im Config Flow verboten. Optionen laden
+  über `OptionsFlowWithReload` neu.
+- **Keine Attribute.** Jeder Wert ist eine Entität (Wunsch des Besitzers,
+  passt zu den HA-Regeln). Selten gebrauchte sind standardmäßig deaktiviert,
+  technische unter „Diagnose“.
+- **Einsatzort als `geo_location`:** erscheint auf der Karte, Zustand ist
+  die Entfernung – ohne eigene Rechnung in Automationen.
+- **Einsatzzeiten am Fahrzeug, nicht am Einsatz:** ein Fahrzeug hat je
+  Einsatz genau eine Zeitreihe, ein Einsatz hat viele Fahrzeuge.
+- **Anruferdaten nie als Entität** (Datenschutz).
 - **Keine externen Python-Pakete:** nur `aiohttp`, das HA mitbringt.

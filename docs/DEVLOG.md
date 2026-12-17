@@ -351,3 +351,57 @@ Entity Categories. Eine Abweichung von den Core-Regeln: die Option
 
 Code wurde bewusst nicht geändert; die offenen Punkte stehen mit
 Reihenfolge in `docs/HA-BEST-PRACTICES.md`.
+
+## 2026-12-18 00:05 – Version 0.4.0: ÖÖLFV, ein Token, aktueller/letzter Einsatz
+
+**Auftrag (vom Besitzer freigegeben):**
+1. ÖÖLFV-Export-API nutzen (mehr Infos, Fahrzeugpositionen; API ist langsam).
+2. Ein einziger Token mit allen Permissions.
+3. „Aktueller Einsatz“ (nur laufend) und „Letzter Einsatz“ (der davor, auch
+   wenn noch offen) statt „Einsatz 1/2“.
+4. Keine Attribute – jeder Wert ein eigener Sensor.
+5. Schalter „Abwesenheit“: Standarddauer 24 h. (Der Besitzer meinte, die API
+   erlaube ein Weglassen von `ends_at`; laut Spec ist `ends_at` Pflicht und
+   `starts_at` optional – daher weiter mit Dauer.)
+
+**Best Practices vorab geprüft** (Pflicht laut CLAUDE.md): Archiv des
+Entwickler-Blogs 2026 durchgesehen. Wichtigster Fund: Seit HA **2026.12**
+ist ein eigener Update-Listener zusammen mit `async_update_reload_and_abort`
+ein **Fehler**. Genau das machte 0.1–0.3 → Reauth und „Neu konfigurieren“
+wären beim Besitzer (HA 2026.12.2) gescheitert. Die Tests liefen auf HA
+2026.2 und konnten das nicht zeigen. Besitzer sofort informiert. Behoben
+mit `OptionsFlowWithReload`; ein Test stellt sicher, dass kein Listener
+registriert ist. Die GitHub-Tests laufen künftig zusätzlich mit Python 3.14
+gegen das aktuelle Home Assistant. Weitere Blog-Einträge (Migration,
+Geräte nur noch mit einem Eintrag, altes device_tracker-API) geprüft –
+siehe `docs/HA-BEST-PRACTICES.md`.
+
+**Umsetzung:**
+
+| Bereich | Entscheidung | Warum |
+|---|---|---|
+| Struktur | neues Modul `models.py` mit reiner Logik (`OperationsData`, `OperationView`) | gut testbar ohne Home Assistant |
+| Taktgeber | Operations API (active + last) bestimmt aktuell/letzter | schnell; ÖÖLFV ergänzt nur Details |
+| Zuordnung | über `num_1`, ersatzweise `eid` (als Text verglichen) | in beiden APIs vorhanden; `eid` ist in der einen Zahl, in der anderen Text |
+| „Letzter Einsatz“ | Quelle `/operations/last` (letzte 20, auch beendete) | schnell und ohne ÖÖLFV-Permission |
+| ÖÖLFV-Zeiten | ohne Zeitzone → `Europe/Vienna` | österreichische API, unabhängig von der HA-Zeitzone |
+| Langsame API | 60 s Zeitüberschreitung, erste Abfrage als Hintergrund-Aufgabe | Einrichtung und Alarmierung warten nie darauf |
+| Fahrzeuge | ÖÖLFV-Units bevorzugt, sonst `/operations/units` | Positionen nur aus der ÖÖLFV (Aussage Besitzer) |
+| Fahrzeugzeiten | aus `units` des neuesten offenen ÖÖLFV-Einsatzes | dort stehen alarmiert/ausgerückt/am Einsatzort |
+| Einsatzort | `geo_location`, Zustand = Entfernung in km | Karte + Entfernung ohne Template |
+| Permissions | 403 → Teil aus, `update_interval = None`, Reparatur-Hinweis | genau ein Versuch, Benutzer weiß, was fehlt |
+| Ein Token | Migration v1 → v2 verwirft den zweiten Token | einfacher; optionale Teile werden erkannt |
+| Sensoren | Entity Descriptions; selten Gebrauchtes deaktiviert, Kennungen „Diagnose“ | keine Attribute, trotzdem übersichtlich |
+| Verschwundene Fahrzeuge | `async_remove_config_entry_device` erlaubt Löschen, nur wenn nicht mehr geliefert | Quality-Scale-Regel `stale-devices` (teilweise) |
+| Aufräumen | alte Entitäten/Geräte aus 0.1–0.3 werden beim Start entfernt | keine „nicht verfügbaren“ Reste |
+| Fehler | alle Coordinator-Fehler übersetzt | Regel `exception-translations` |
+
+**Tests:** 81, alle bestanden. Abdeckung gesamt 99 %, jedes Modul ≥ 97 %,
+Config Flow 100 %. Neu: `test_models.py`, `test_api.py`. Erster Lauf:
+alles grün bis auf einen Test, der auch Fremd-Entitäten (zone.home) auf
+Attribute prüfte – auf eigene Entitäten eingeschränkt. Beim Abdecken der
+API-Zweige fiel auf, dass `response.reason` beim Test-Mock fehlt – jetzt
+über `getattr` robust.
+
+**Bekannte Grenze:** Die Zuordnung Operations ↔ ÖÖLFV ist nur mit
+Beispieldaten aus der Spec getestet. Echte Daten lagen nicht vor.

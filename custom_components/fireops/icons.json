@@ -4,6 +4,12 @@
       "operation_active": {
         "default": "mdi:fire-truck"
       },
+      "operation_exercise": {
+        "default": "mdi:school"
+      },
+      "operation_open": {
+        "default": "mdi:progress-clock"
+      },
       "florianstation": {
         "default": "mdi:home-account"
       }
@@ -18,27 +24,125 @@
         "default": "mdi:map-marker"
       }
     },
-    "sensor": {
-      "operation_count": {
-        "default": "mdi:counter"
-      },
-      "operation": {
-        "default": "mdi:fire-alert"
-      },
+    "geo_location": {
       "operation_location": {
         "default": "mdi:map-marker-alert"
+      }
+    },
+    "sensor": {
+      "operation_active_count": {
+        "default": "mdi:counter"
+      },
+      "operation_type": {
+        "default": "mdi:fire-alert"
+      },
+      "operation_subtype": {
+        "default": "mdi:fire-alert"
+      },
+      "operation_alarm_text": {
+        "default": "mdi:text-box-outline"
+      },
+      "operation_number": {
+        "default": "mdi:pound"
       },
       "operation_alarm_level": {
         "default": "mdi:alarm-light"
       },
+      "operation_municipality": {
+        "default": "mdi:city"
+      },
+      "operation_address": {
+        "default": "mdi:map-marker"
+      },
+      "operation_location_info": {
+        "default": "mdi:information-outline"
+      },
+      "operation_talk_group": {
+        "default": "mdi:radio-handheld"
+      },
       "operation_dispatched": {
         "default": "mdi:clock-alert-outline"
+      },
+      "operation_units": {
+        "default": "mdi:fire-truck"
+      },
+      "operation_ended": {
+        "default": "mdi:clock-check-outline"
+      },
+      "operation_duration": {
+        "default": "mdi:timer-outline"
+      },
+      "operation_priority": {
+        "default": "mdi:priority-high"
+      },
+      "operation_category": {
+        "default": "mdi:shape-outline"
+      },
+      "operation_postal_code": {
+        "default": "mdi:mailbox"
+      },
+      "operation_involved": {
+        "default": "mdi:account-alert"
+      },
+      "operation_created": {
+        "default": "mdi:clock-plus-outline"
+      },
+      "operation_siren_program": {
+        "default": "mdi:bullhorn"
+      },
+      "operation_last_action": {
+        "default": "mdi:clipboard-check-outline"
+      },
+      "operation_open_actions": {
+        "default": "mdi:clipboard-alert-outline"
+      },
+      "operation_call_source": {
+        "default": "mdi:phone-incoming"
+      },
+      "operation_unit_count": {
+        "default": "mdi:counter"
+      },
+      "operation_esz": {
+        "default": "mdi:map-outline"
       },
       "unit_status": {
         "default": "mdi:fire-truck"
       },
+      "unit_status_text": {
+        "default": "mdi:fire-truck"
+      },
+      "unit_operation": {
+        "default": "mdi:fire-alert"
+      },
+      "unit_alerted": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "unit_accepted": {
+        "default": "mdi:check"
+      },
+      "unit_enroute": {
+        "default": "mdi:car-emergency"
+      },
+      "unit_arrived": {
+        "default": "mdi:map-marker-check"
+      },
+      "unit_free": {
+        "default": "mdi:home-import-outline"
+      },
       "unit_last_status": {
         "default": "mdi:history"
+      },
+      "unit_talk_group": {
+        "default": "mdi:radio-handheld"
+      },
+      "unit_type": {
+        "default": "mdi:car-info"
+      },
+      "unit_unid": {
+        "default": "mdi:identifier"
+      },
+      "unit_sybos_id": {
+        "default": "mdi:identifier"
       },
       "absence_starts_at": {
         "default": "mdi:calendar-start"

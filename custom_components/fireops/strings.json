@@ -2,66 +2,49 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect FireOPS – Operations API",
-        "description": "Step 1 of 2. Create a personal API token at {token_url} with the permission `operation:read` (add `unit:read` to also get vehicles) and paste it here.",
+        "title": "Connect FireOPS",
+        "description": "Create a personal API token at {token_url} and paste it here. Missing optional permissions are reported later as a repair issue.",
         "data": {
-          "api_token": "Operations API token"
+          "api_token": "API token"
         },
         "data_description": {
-          "api_token": "Used for active operations and vehicles."
-        }
-      },
-      "user_api": {
-        "title": "User API (absence)",
-        "description": "Step 2 of 2, optional. With a token with the permission `absence:manage` you can see and set your own absence. Leave empty to skip; you can add it later under “Reconfigure”.",
-        "data": {
-          "user_api_token": "User API token"
-        },
-        "data_description": {
-          "user_api_token": "Personal token of the user whose absence should be managed."
+          "api_token": "Personal API token. Required permission: operation:read. Optional: unit:read (vehicles), event:export (ÖÖLFV details and vehicle positions), absence:manage (absence)."
         }
       },
       "reauth_confirm": {
         "title": "Renew FireOPS token",
-        "description": "FireOPS rejected a stored token. Until a new token is entered, no further requests are made with it. Create a new token at {token_url} and paste it here.",
+        "description": "FireOPS rejected the stored token. Until a new one is entered, no further requests are made. Create a new token at {token_url}.",
         "data": {
-          "api_token": "Operations API token",
-          "user_api_token": "User API token"
+          "api_token": "API token"
         },
         "data_description": {
-          "api_token": "Permission operation:read (and unit:read for vehicles).",
-          "user_api_token": "Permission absence:manage."
+          "api_token": "Personal API token. Required permission: operation:read. Optional: unit:read (vehicles), event:export (ÖÖLFV details and vehicle positions), absence:manage (absence)."
         }
       },
       "reconfigure": {
-        "title": "Change FireOPS tokens",
-        "description": "Leave a field empty to keep the stored token. Tokens are created at {token_url}.",
+        "title": "Change FireOPS token",
+        "description": "Enter a new token, e.g. after changing its permissions at {token_url}.",
         "data": {
-          "api_token": "Operations API token",
-          "user_api_token": "User API token",
-          "remove_user_api_token": "Remove User API token (no absence)"
+          "api_token": "API token"
         },
         "data_description": {
-          "api_token": "Permission operation:read (and unit:read for vehicles).",
-          "user_api_token": "Permission absence:manage."
+          "api_token": "Personal API token. Required permission: operation:read. Optional: unit:read (vehicles), event:export (ÖÖLFV details and vehicle positions), absence:manage (absence)."
         }
       }
     },
     "error": {
       "invalid_auth": "The token is invalid.",
       "missing_permission": "The token lacks the permission operation:read.",
-      "missing_permission_absence": "The token lacks the permission absence:manage.",
       "account_blocked": "The FireOPS user account is blocked. Contact your administrator.",
       "no_firedepartment": "The user's current team has no fire department assigned.",
       "rate_limited": "Too many requests. Wait a few seconds and try again.",
       "cannot_connect": "Could not connect to FireOPS.",
-      "token_required": "Enter a new token.",
       "unknown": "Unexpected error. Check the Home Assistant log."
     },
     "abort": {
       "already_configured": "This token is already configured.",
       "reauth_successful": "The token was updated.",
-      "reconfigure_successful": "The tokens were updated."
+      "reconfigure_successful": "The token was updated."
     }
   },
   "options": {
@@ -69,19 +52,22 @@
       "init": {
         "title": "FireOPS options",
         "data": {
-          "scan_interval": "Polling interval for active operations",
+          "scan_interval": "Polling interval for operations",
           "absence_duration": "Absence duration when switched on"
         },
         "data_description": {
-          "scan_interval": "The API allows at most one request every 5 seconds per user account. Vehicles are fetched every 65 seconds (API limit: once per minute).",
-          "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). Use “Absent until” for a specific end."
+          "scan_interval": "How often active and recent operations are fetched. The API allows at most one request every 5 seconds per account.",
+          "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). The FireOPS API always requires an end."
         }
       }
     }
   },
   "device": {
-    "active_operation": {
-      "name": "Active operation"
+    "current_operation": {
+      "name": "Current operation"
+    },
+    "previous_operation": {
+      "name": "Last operation"
     },
     "absence": {
       "name": "Absence"
@@ -89,6 +75,12 @@
   },
   "entity": {
     "binary_sensor": {
+      "operation_exercise": {
+        "name": "Exercise"
+      },
+      "operation_open": {
+        "name": "Open"
+      },
       "florianstation": {
         "name": "Florian station occupied"
       }
@@ -103,27 +95,125 @@
         "name": "Position"
       }
     },
-    "sensor": {
-      "operation_count": {
-        "name": "Count"
-      },
-      "operation": {
-        "name": "Operation {slot}"
-      },
+    "geo_location": {
       "operation_location": {
-        "name": "Operation {slot} location"
+        "name": "Location"
+      }
+    },
+    "sensor": {
+      "operation_active_count": {
+        "name": "Active operations"
+      },
+      "operation_type": {
+        "name": "Type"
+      },
+      "operation_subtype": {
+        "name": "Subtype"
+      },
+      "operation_alarm_text": {
+        "name": "Alarm text"
+      },
+      "operation_number": {
+        "name": "Operation number"
       },
       "operation_alarm_level": {
-        "name": "Operation {slot} alarm level"
+        "name": "Alarm level"
+      },
+      "operation_municipality": {
+        "name": "Municipality"
+      },
+      "operation_address": {
+        "name": "Address"
+      },
+      "operation_location_info": {
+        "name": "Location info"
+      },
+      "operation_talk_group": {
+        "name": "Talk group"
       },
       "operation_dispatched": {
-        "name": "Operation {slot} dispatched"
+        "name": "Dispatched"
+      },
+      "operation_units": {
+        "name": "Dispatched units"
+      },
+      "operation_ended": {
+        "name": "Ended"
+      },
+      "operation_duration": {
+        "name": "Duration"
+      },
+      "operation_priority": {
+        "name": "Priority"
+      },
+      "operation_category": {
+        "name": "Category"
+      },
+      "operation_postal_code": {
+        "name": "Postal code"
+      },
+      "operation_involved": {
+        "name": "Involved"
+      },
+      "operation_created": {
+        "name": "Created"
+      },
+      "operation_siren_program": {
+        "name": "Siren program"
+      },
+      "operation_last_action": {
+        "name": "Last action"
+      },
+      "operation_open_actions": {
+        "name": "Open actions"
+      },
+      "operation_call_source": {
+        "name": "Call source"
+      },
+      "operation_unit_count": {
+        "name": "Number of units"
+      },
+      "operation_esz": {
+        "name": "Dispatch area"
       },
       "unit_status": {
         "name": "Status"
       },
+      "unit_status_text": {
+        "name": "Status text"
+      },
+      "unit_operation": {
+        "name": "Current operation"
+      },
+      "unit_alerted": {
+        "name": "Alerted at"
+      },
+      "unit_accepted": {
+        "name": "Accepted at"
+      },
+      "unit_enroute": {
+        "name": "En route at"
+      },
+      "unit_arrived": {
+        "name": "On scene at"
+      },
+      "unit_free": {
+        "name": "Available at"
+      },
       "unit_last_status": {
         "name": "Last status change"
+      },
+      "unit_talk_group": {
+        "name": "Talk group"
+      },
+      "unit_type": {
+        "name": "Vehicle type"
+      },
+      "unit_unid": {
+        "name": "Unit ID"
+      },
+      "unit_sybos_id": {
+        "name": "SYBOS ID"
       },
       "absence_starts_at": {
         "name": "Start"
@@ -140,11 +230,17 @@
     }
   },
   "exceptions": {
-    "absence_auth_failed": {
-      "message": "FireOPS rejected the User API token. Renew it under Settings → Devices & services."
+    "auth_failed": {
+      "message": "FireOPS rejected the token. Renew it under Settings → Devices & services."
     },
     "account_blocked": {
       "message": "The FireOPS user account is blocked."
+    },
+    "no_firedepartment": {
+      "message": "The user's current team has no fire department assigned."
+    },
+    "missing_permission": {
+      "message": "The token lacks the permission {permission}."
     },
     "absence_rejected": {
       "message": "FireOPS rejected the absence: {message}"
@@ -161,8 +257,22 @@
     "entry_not_loaded": {
       "message": "The FireOPS entry is not loaded."
     },
-    "no_user_api_token": {
-      "message": "No User API token is configured for this entry. Add one under “Reconfigure”."
+    "no_absence_permission": {
+      "message": "The token of this entry lacks the permission absence:manage."
+    }
+  },
+  "issues": {
+    "missing_unit_read": {
+      "title": "FireOPS: vehicles unavailable",
+      "description": "The API token has neither the permission `event:export` nor `unit:read`, so no vehicles are shown. Add one of them to the token in FireOPS, then reload the integration or enter the token again under “Reconfigure”."
+    },
+    "missing_event_export": {
+      "title": "FireOPS: ÖÖLFV details unavailable",
+      "description": "The API token lacks the permission `event:export` (or your FireOPS role is not admin, command or edge_device). Address, talk group, dispatched units, unit times and vehicle positions are therefore missing. Add the permission in FireOPS, then reload the integration or enter the token again under “Reconfigure”."
+    },
+    "missing_absence_manage": {
+      "title": "FireOPS: absence unavailable",
+      "description": "The API token lacks the permission `absence:manage`, so the device “Absence” is not created. Add the permission in FireOPS, then reload the integration or enter the token again under “Reconfigure”."
     }
   },
   "services": {
@@ -172,7 +282,7 @@
       "fields": {
         "config_entry_id": {
           "name": "FireOPS entry",
-          "description": "Entry with a User API token."
+          "description": "Entry whose token has absence:manage."
         },
         "ends_at": {
           "name": "End",
@@ -190,7 +300,7 @@
       "fields": {
         "config_entry_id": {
           "name": "FireOPS entry",
-          "description": "Entry with a User API token."
+          "description": "Entry whose token has absence:manage."
         }
       }
     }

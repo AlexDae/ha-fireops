@@ -10,9 +10,7 @@ rules:
   brands: done
   common-modules: done
   config-flow: done
-  config-flow-test-coverage:
-    status: todo
-    comment: 96 %, einige Fehlerzweige ohne Test
+  config-flow-test-coverage: done
   dependency-transparency: done
   docs-actions: done
   docs-high-level-description: done
@@ -45,8 +43,8 @@ rules:
   parallel-updates: done
   reauthentication-flow: done
   test-coverage:
-    status: todo
-    comment: Gesamt 95 %; api.py, coordinator.py, entity.py, services.py darunter.
+    status: done
+    comment: Gesamt 99 %, jedes Modul mindestens 97 %.
 
   # Gold
   devices: done
@@ -59,25 +57,25 @@ rules:
     comment: Cloud-Dienst.
   docs-data-update: done
   docs-examples: done
-  docs-known-limitations: todo
+  docs-known-limitations: done
   docs-supported-devices: done
   docs-supported-functions: done
-  docs-troubleshooting: todo
+  docs-troubleshooting: done
   docs-use-cases: todo
   dynamic-devices: done
-  entity-category: todo
+  entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: todo
+  entity-disabled-by-default: done
   entity-translations: done
-  exception-translations:
-    status: todo
-    comment: Aktionen übersetzt, Coordinator-Fehler noch nicht.
+  exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
   repair-issues:
+    status: done
+    comment: Hinweise für fehlende event:export, unit:read, absence:manage.
+  stale-devices:
     status: todo
-    comment: Fehlendes unit:read nur als Log-Warnung.
-  stale-devices: todo
+    comment: Verschwundene Fahrzeuge lassen sich manuell löschen, nicht automatisch.
 
   # Platinum
   async-dependency: done

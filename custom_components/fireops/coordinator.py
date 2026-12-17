@@ -1,28 +1,24 @@
 """DataUpdateCoordinators: fragen die API zyklisch ab.
 
-Es gibt bis zu drei Coordinators pro Config Entry:
+| Coordinator              | Endpunkte                                  | Intervall     | Permission |
+|--------------------------|--------------------------------------------|---------------|------------|
+| OperationsCoordinator    | /operations/active + /operations/last      | Option (30 s) | operation:read (Pflicht) |
+| ExportEventsCoordinator  | /ooelfv/export/events                      | 30 s          | event:export |
+| UnitsCoordinator         | /ooelfv/export/units, sonst /operations/units | 65 s       | event:export bzw. unit:read |
+| AbsenceCoordinator       | /user/absence                              | 5 min         | absence:manage |
 
-| Coordinator          | Endpunkt                  | Intervall      | Token          |
-|----------------------|---------------------------|----------------|----------------|
-| OperationsCoordinator| GET /operations/active    | Option (30 s)  | Operations API |
-| UnitsCoordinator     | GET /operations/units     | 65 s           | Operations API |
-| AbsenceCoordinator   | GET /user/absence         | 5 min          | User API       |
-
-Alle Entitäten eines Coordinators teilen sich eine Abfrage – wichtig wegen
-der Rate Limits.
-
-**Keine endlosen Versuche bei Anmeldefehlern:** Bei 401 (und 403 wegen
-fehlender Permission) wird `ConfigEntryAuthFailed` geworfen. Home Assistant
-plant dann für diesen Coordinator KEINE weitere Abfrage mehr ein und zeigt
-„Erneut authentifizieren“. Erst ein neuer Token (Reauth) lädt den Eintrag
-neu. Ausnahme Fahrzeuge: Fehlt nur `unit:read`, wird die Fahrzeug-Abfrage
-dauerhaft abgeschaltet (Einsätze laufen weiter).
+**Keine endlosen Versuche:**
+- Anmeldefehler (401, oder 403 bei Pflicht-Permission) -> Polling dieses
+  Coordinators endgültig aus + `ConfigEntryAuthFailed` (Reauth-Dialog).
+- Fehlt eine optionale Permission (403) -> dieser Teil wird abgeschaltet,
+  nie wieder abgefragt, und es erscheint ein Reparatur-Hinweis.
+- 429 -> nächste Abfrage frühestens nach `Retry-After`.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import CONF_SCAN_INTERVAL
@@ -32,14 +28,13 @@ from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
 )
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from homeassistant.util import dt as dt_util
 
 from .api import (
     FireOpsAccountBlockedError,
     FireOpsAuthError,
     FireOpsClient,
-    FireOpsConnectionError,
     FireOpsError,
     FireOpsNoFiredepartmentError,
     FireOpsPermissionError,
@@ -50,106 +45,110 @@ from .const import (
     ABSENCE_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    EXPORT_EVENTS_SCAN_INTERVAL,
     LOGGER,
+    PERMISSION_ABSENCE_MANAGE,
+    PERMISSION_EVENT_EXPORT,
+    PERMISSION_UNIT_READ,
     UNITS_SCAN_INTERVAL,
 )
+from .models import OperationsData, parse_datetime, unit_key
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry
 
-_OLDEST = datetime.min.replace(tzinfo=UTC)
+ALL_PERMISSION_ISSUES = (
+    PERMISSION_UNIT_READ,
+    PERMISSION_EVENT_EXPORT,
+    PERMISSION_ABSENCE_MANAGE,
+)
 
 
-def parse_datetime(value: Any) -> datetime | None:
-    """ISO-8601-String der API in einen Zeitpunkt mit Zeitzone umwandeln."""
-    if not isinstance(value, str) or not value:
-        return None
-    parsed = dt_util.parse_datetime(value)
-    if parsed is None:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=dt_util.get_default_time_zone())
-    return parsed
+def permission_issue_id(entry: FireOpsConfigEntry, permission: str) -> str:
+    """ID des Reparatur-Hinweises je Eintrag und Permission."""
+    return f"{entry.entry_id}_missing_{permission}"
 
 
-def translate_api_error(err: FireOpsError, what: str) -> Exception:
-    """API-Fehler in den passenden Home-Assistant-Fehler übersetzen.
+def create_permission_issue(
+    hass: HomeAssistant, entry: FireOpsConfigEntry, permission: str
+) -> None:
+    """Reparatur-Hinweis „Dem Token fehlt …“ anlegen (einmal je Permission)."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        permission_issue_id(entry, permission),
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=f"missing_{permission}",
+        learn_more_url="https://einsatz.bfk-perg.at/user/api-tokens",
+    )
 
-    - Anmeldefehler -> ConfigEntryAuthFailed (keine weiteren Abfragen, Reauth)
-    - alles andere  -> UpdateFailed (neuer Versuch im nächsten Intervall bzw.
-      nach `Retry-After`)
-    """
+
+def delete_permission_issues(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
+    """Alle Berechtigungs-Hinweise des Eintrags löschen (beim Start/Entladen)."""
+    for permission in ALL_PERMISSION_ISSUES:
+        ir.async_delete_issue(hass, DOMAIN, permission_issue_id(entry, permission))
+
+
+def translate_api_error(err: FireOpsError) -> Exception:
+    """API-Fehler in den passenden, übersetzten Home-Assistant-Fehler."""
     if isinstance(err, FireOpsAuthError):
-        return ConfigEntryAuthFailed(f"{what}: Anmeldung fehlgeschlagen ({err})")
+        return ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="auth_failed"
+        )
     if isinstance(err, FireOpsAccountBlockedError):
-        return UpdateFailed(f"{what}: Benutzerkonto ist gesperrt ({err})")
+        return UpdateFailed(
+            translation_domain=DOMAIN, translation_key="account_blocked"
+        )
     if isinstance(err, FireOpsNoFiredepartmentError):
-        return UpdateFailed(f"{what}: Team hat keine Feuerwehr zugeordnet ({err})")
+        return UpdateFailed(
+            translation_domain=DOMAIN, translation_key="no_firedepartment"
+        )
     if isinstance(err, FireOpsRateLimitError):
         return UpdateFailed(
-            f"{what}: Rate Limit erreicht (Retry-After {err.retry_after} s)",
+            translation_domain=DOMAIN,
+            translation_key="rate_limited",
+            translation_placeholders={"seconds": str(err.retry_after or "?")},
             retry_after=err.retry_after,
         )
-    if isinstance(err, FireOpsConnectionError):
-        return UpdateFailed(f"{what}: {err}")
-    return UpdateFailed(f"{what}: {err}")
+    return UpdateFailed(
+        translation_domain=DOMAIN,
+        translation_key="cannot_connect",
+        translation_placeholders={"message": str(err)},
+    )
 
 
 class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
-    """Gemeinsame Basis: stoppt das Abfragen nach einem Anmeldefehler."""
+    """Gemeinsame Basis: Fehlerübersetzung, Polling-Stopp, Berechtigungen."""
 
     config_entry: FireOpsConfigEntry
 
-    def _api_error(self, err: FireOpsError, what: str) -> Exception:
+    def _api_error(self, err: FireOpsError) -> Exception:
         """Fehler übersetzen; bei Anmeldefehler Polling endgültig abschalten.
 
         Home Assistant plant nach `ConfigEntryAuthFailed` zwar selbst keine
-        Abfrage mehr ein, startet aber neu, sobald eine Entität sich danach
-        als Zuhörer anmeldet (z. B. beim Laden der Plattformen). Ohne
-        Intervall gibt es auch dann keine weitere Abfrage. Erst ein neuer
-        Token (Reauth/Neu konfigurieren) lädt den Eintrag mit frischen
-        Coordinators neu.
+        Abfrage mehr ein, startet aber neu, sobald sich danach eine Entität
+        als Zuhörer anmeldet. Ohne Intervall bleibt es dabei. Erst ein neuer
+        Token lädt den Eintrag mit frischen Coordinators neu.
         """
         if isinstance(err, FireOpsAuthError):
             self.update_interval = None
-        return translate_api_error(err, what)
+        return translate_api_error(err)
+
+    def _disable(self, permission: str) -> None:
+        """Teil wegen fehlender Permission abschalten – einmal, ohne Wiederholung."""
+        self.update_interval = None
+        create_permission_issue(self.hass, self.config_entry, permission)
 
 
 # ----------------------------------------------------------------------
-# Einsätze
+# Einsätze (Operations API)
 # ----------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class OperationsData:
-    """Ergebnis einer Abfrage der aktiven Einsätze."""
-
-    operations: list[dict[str, Any]] = field(default_factory=list)
-
-    @property
-    def sorted(self) -> list[dict[str, Any]]:
-        """Einsätze, zuletzt alarmierter zuerst."""
-        return sorted(self.operations, key=_operation_sort_key, reverse=True)
-
-    def slot(self, index: int) -> dict[str, Any] | None:
-        """Einsatz auf Platz `index` (0 = neuester) oder None."""
-        ordered = self.sorted
-        return ordered[index] if index < len(ordered) else None
-
-
-def _operation_sort_key(operation: dict[str, Any]) -> tuple[datetime, int]:
-    """Alarmierungszeit, ersatzweise Anlagezeit; bei Gleichstand die ID."""
-    for key in ("firstdispatch_time", "create_time", "created_at"):
-        if parsed := parse_datetime(operation.get(key)):
-            break
-    else:
-        parsed = _OLDEST
-    op_id = operation.get("id")
-    return parsed, op_id if isinstance(op_id, int) else 0
 
 
 class OperationsCoordinator(FireOpsCoordinator[OperationsData]):
-    """Fragt `GET /operations/active` im eingestellten Intervall ab."""
+    """Aktive und letzte Einsätze – der schnelle Auslöser."""
 
     def __init__(
         self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
@@ -167,28 +166,64 @@ class OperationsCoordinator(FireOpsCoordinator[OperationsData]):
 
     async def _async_update_data(self) -> OperationsData:
         try:
-            operations = await self.client.async_get_active_operations()
+            active = await self.client.async_get_active_operations()
+            last = await self.client.async_get_last_operations()
         except FireOpsError as err:
-            raise self._api_error(err, "Aktive Einsätze") from err
-        return OperationsData(operations=operations)
+            raise self._api_error(err) from err
+        return OperationsData(active=active, last=last)
 
 
 # ----------------------------------------------------------------------
-# Fahrzeuge / Einheiten
+# ÖÖLFV-Einsätze
 # ----------------------------------------------------------------------
 
 
-def unit_key(unit: dict[str, Any]) -> str | None:
-    """Stabiler Schlüssel einer Einheit: `unid` (ELS-Kennung), sonst `id`."""
-    if isinstance(unid := unit.get("unid"), str) and unid:
-        return unid
-    if isinstance(unit_id := unit.get("id"), int):
-        return f"id{unit_id}"
-    return None
+class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
+    """Einsatzdetails aus der ÖÖLFV-Export-API (langsam, optional)."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
+    ) -> None:
+        """Coordinator anlegen."""
+        super().__init__(
+            hass,
+            LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN}_export_events",
+            update_interval=EXPORT_EVENTS_SCAN_INTERVAL,
+        )
+        self.client = client
+        self.permitted = True
+
+    @property
+    def events(self) -> list[dict[str, Any]]:
+        """Zuletzt erfolgreich geladene Einsätze (leer, wenn nicht verfügbar)."""
+        if not self.permitted or not self.last_update_success:
+            return []
+        return self.data or []
+
+    async def _async_update_data(self) -> list[dict[str, Any]]:
+        try:
+            return await self.client.async_get_export_events()
+        except FireOpsPermissionError as err:
+            self.permitted = False
+            self._disable(PERMISSION_EVENT_EXPORT)
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="missing_permission",
+                translation_placeholders={"permission": "event:export"},
+            ) from err
+        except FireOpsError as err:
+            raise self._api_error(err) from err
+
+
+# ----------------------------------------------------------------------
+# Fahrzeuge
+# ----------------------------------------------------------------------
 
 
 class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
-    """Fragt `GET /operations/units` ab. Daten: Schlüssel -> Einheit."""
+    """Fahrzeuge: bevorzugt aus der ÖÖLFV-API (mit Position), sonst Operations API."""
 
     def __init__(
         self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
@@ -202,27 +237,46 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
             update_interval=UNITS_SCAN_INTERVAL,
         )
         self.client = client
-        # False, sobald die API meldet, dass `unit:read` fehlt.
-        self.permitted = True
+        self.export_permitted = True
+        self.operations_permitted = True
+
+    @property
+    def permitted(self) -> bool:
+        """Mindestens eine Quelle für Fahrzeuge ist erlaubt."""
+        return self.export_permitted or self.operations_permitted
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
-        try:
-            units = await self.client.async_get_units()
-        except FireOpsPermissionError:
-            # Token darf Einsätze lesen, aber keine Fahrzeuge. Kein Grund für
-            # eine erneute Anmeldung – Fahrzeug-Abfrage einfach abschalten,
-            # statt alle 65 s erneut einen 403 zu kassieren.
-            if self.permitted:
-                LOGGER.warning(
-                    "Dem Operations-Token fehlt die Permission unit:read. "
-                    "Fahrzeuge werden nicht abgefragt. Neuen Token mit unit:read "
-                    "anlegen und unter „Neu konfigurieren“ eintragen."
+        units: list[dict[str, Any]] | None = None
+        if self.export_permitted:
+            try:
+                units = await self.client.async_get_export_units()
+            except FireOpsPermissionError:
+                LOGGER.info(
+                    "Token ohne event:export – Fahrzeuge aus der Operations API"
                 )
-            self.permitted = False
-            self.update_interval = None
-            return {}
-        except FireOpsError as err:
-            raise self._api_error(err, "Fahrzeuge") from err
+                self.export_permitted = False
+                create_permission_issue(
+                    self.hass, self.config_entry, PERMISSION_EVENT_EXPORT
+                )
+            except FireOpsError as err:
+                raise self._api_error(err) from err
+
+        if units is None and self.operations_permitted:
+            try:
+                units = await self.client.async_get_units()
+            except FireOpsPermissionError:
+                self.operations_permitted = False
+            except FireOpsError as err:
+                raise self._api_error(err) from err
+
+        if units is None:
+            # Weder event:export noch unit:read: Fahrzeuge dauerhaft aus.
+            self._disable(PERMISSION_UNIT_READ)
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="missing_permission",
+                translation_placeholders={"permission": "unit:read / event:export"},
+            )
 
         result: dict[str, dict[str, Any]] = {}
         for unit in units:
@@ -273,18 +327,27 @@ class AbsenceCoordinator(FireOpsCoordinator[AbsenceData]):
             update_interval=ABSENCE_SCAN_INTERVAL,
         )
         self.client = client
+        self.permitted = True
 
     async def _async_update_data(self) -> AbsenceData:
         try:
             data = await self.client.async_get_absence()
+        except FireOpsPermissionError as err:
+            self.permitted = False
+            self._disable(PERMISSION_ABSENCE_MANAGE)
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="missing_permission",
+                translation_placeholders={"permission": "absence:manage"},
+            ) from err
         except FireOpsError as err:
-            raise self._api_error(err, "Abwesenheit") from err
+            raise self._api_error(err) from err
         return AbsenceData.from_api(data)
 
     async def async_set_absence(
         self, ends_at: datetime, starts_at: datetime | None = None
     ) -> None:
-        """Abwesenheit setzen (Button, Datum/Uhrzeit-Entität oder Aktion)."""
+        """Abwesenheit setzen (Schalter, Datum/Uhrzeit-Entität oder Aktion)."""
         await self._async_write(self.client.async_set_absence(ends_at, starts_at))
 
     async def async_end_absence(self) -> None:
@@ -295,14 +358,20 @@ class AbsenceCoordinator(FireOpsCoordinator[AbsenceData]):
         """Schreibende Anfrage ausführen, Fehler verständlich melden, neu laden.
 
         Schreibende Anfragen werden nie automatisch wiederholt. Bei einem
-        Anmeldefehler wird der Reauth-Dialog gestartet und abgebrochen.
+        Anmeldefehler wird der Reauth-Dialog gestartet.
         """
         try:
             await call
+        except FireOpsPermissionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="missing_permission",
+                translation_placeholders={"permission": "absence:manage"},
+            ) from err
         except FireOpsAuthError as err:
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="absence_auth_failed"
+                translation_domain=DOMAIN, translation_key="auth_failed"
             ) from err
         except FireOpsAccountBlockedError as err:
             raise HomeAssistantError(

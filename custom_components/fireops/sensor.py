@@ -1,297 +1,324 @@
-"""Sensoren.
+"""Sensoren – jeder Wert ein eigener Sensor, keine Attribute.
 
-Gerät „Aktiver Einsatz“:
-- Anzahl aktiver Einsätze (Attribut `operations` listet ALLE Einsätze)
-- je Platz 1 und 2: Einsatz N, Einsatz N Ort, Einsatz N Alarmstufe,
-  Einsatz N Alarmierung. Platz 1 = zuletzt alarmierter Einsatz.
-
-Fahrzeug-Geräte: Status (Code), Letzte Statusänderung.
-
-Gerät „Abwesenheit“: Beginn, Ende, Geplant ab, Geplant bis.
+Sichtbarkeit nach den Home-Assistant-Regeln:
+- häufig gebraucht -> sichtbar
+- selten gebraucht -> angelegt, aber standardmäßig deaktiviert
+  (`entity_registry_enabled_default=False`, mit einem Klick einschaltbar)
+- technische Kennungen -> Kategorie „Diagnose“
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+)
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import FireOpsConfigEntry
-from .const import OPERATION_SLOTS, STATE_NO_OPERATION, UNIT_STATUS_TEXT
-from .coordinator import (
-    AbsenceCoordinator,
-    AbsenceData,
-    OperationsCoordinator,
-    UnitsCoordinator,
-    parse_datetime,
+from .const import (
+    EXPORT_TIME_ZONE,
+    SLOT_CURRENT,
+    SLOT_PREVIOUS,
+    STATE_NO_OPERATION,
+    UNIT_STATUS_TEXT,
 )
+from .coordinator import AbsenceCoordinator, AbsenceData
 from .entity import (
     FireOpsAbsenceEntity,
     FireOpsOperationEntity,
     FireOpsUnitEntity,
+    FireOpsUnitEventEntity,
     async_track_units,
 )
+from .models import OperationView, export_time, parse_datetime, text
+
+if TYPE_CHECKING:
+    from . import FireOpsConfigEntry, FireOpsRuntimeData
 
 PARALLEL_UPDATES = 0
 
-# Felder aus `OperationEvent`, die als Attribute eines Einsatzes erscheinen.
-# Anruferdaten (`caller_*`, `alternative_caller_*`) sind bewusst NICHT dabei:
-# Attribute landen in der HA-Datenbank und sind für alle HA-Benutzer sichtbar.
-OPERATION_ATTRIBUTES: tuple[str, ...] = (
-    "id",
-    "num_1",
-    "eid",
-    "tycod",
-    "sub_tycod",
-    "typ_eng",
-    "sub_eng",
-    "category",
-    "alarm_lev",
-    "exercise",
-    "event_alarmtext",
-    "municipal",
-    "location",
-    "location_info",
-    "location_involved",
-    "latitude",
-    "longitude",
-    "create_time",
-    "firstdispatch_time",
-    "firedepartment_id",
-    "firedepartment_name",
-    "firedepartment_dispatch_time",
-    "firedepartment_accepted_time",
-)
-
-# Felder einer Einheit als Attribute des Status-Sensors.
-UNIT_ATTRIBUTES: tuple[str, ...] = (
-    "unid",
-    "unid_long",
-    "callname",
-    "unityp",
-    "s_name",
-    "act_tetragroup",
-    "num_1",
-    "event_id",
-)
-
-# HA-Zustände dürfen höchstens 255 Zeichen lang sein.
-MAX_STATE_LENGTH = 255
-
-
-async def async_setup_entry(
-    hass: HomeAssistant,
-    entry: FireOpsConfigEntry,
-    async_add_entities: AddConfigEntryEntitiesCallback,
-) -> None:
-    """Sensoren anlegen."""
-    data = entry.runtime_data
-    operations = data.operations
-
-    entities: list[Entity] = [OperationCountSensor(operations)]
-    for slot in range(1, OPERATION_SLOTS + 1):
-        entities += [
-            OperationTitleSensor(operations, slot),
-            OperationLocationSensor(operations, slot),
-            OperationAlarmLevelSensor(operations, slot),
-            OperationDispatchedSensor(operations, slot),
-        ]
-    if data.absence is not None:
-        entities += [
-            AbsenceTimeSensor(data.absence, key) for key in AbsenceTimeSensor.KEYS
-        ]
-    async_add_entities(entities)
-
-    def unit_entities(key: str, unit: dict[str, Any]) -> list[Entity]:
-        return [
-            UnitStatusSensor(data.units, key),
-            UnitLastStatusSensor(data.units, key),
-        ]
-
-    async_track_units(entry, data.units, async_add_entities, unit_entities)
-
-
-def operation_title(operation: dict[str, Any]) -> str:
-    """Kurzbezeichnung: Unterart, Einsatzart, Alarmtext, zuletzt der Code."""
-    for key in ("sub_eng", "typ_eng", "event_alarmtext", "tycod"):
-        value = operation.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()[:MAX_STATE_LENGTH]
-    return "Einsatz"
-
-
-def operation_location(operation: dict[str, Any]) -> str | None:
-    """Ort als Text: „<Adresse>, <Gemeinde>“, je nachdem was vorhanden ist."""
-    parts = [operation.get("location"), operation.get("municipal")]
-    text = ", ".join(p.strip() for p in parts if isinstance(p, str) and p.strip())
-    return text[:MAX_STATE_LENGTH] or None
-
+BOTH = (SLOT_CURRENT, SLOT_PREVIOUS)
 
 # ----------------------------------------------------------------------
-# Gerät „Aktiver Einsatz“
+# Einsatz-Sensoren (Geräte „Aktueller Einsatz“ und „Letzter Einsatz“)
 # ----------------------------------------------------------------------
 
 
-class OperationCountSensor(FireOpsOperationEntity, SensorEntity):
-    """Anzahl aktiver Einsätze. Das Attribut listet alle, auch über Platz 2 hinaus."""
+@dataclass(frozen=True, kw_only=True)
+class OperationSensorDescription(SensorEntityDescription):
+    """Beschreibung eines Einsatz-Sensors."""
 
-    def __init__(self, coordinator: OperationsCoordinator) -> None:
-        """unique_id seit 0.1.0 unverändert."""
-        super().__init__(coordinator, "active_operations", "operation_count")
+    value_fn: Callable[[OperationView], str | int | datetime | None]
+    slots: tuple[str, ...] = BOTH
+
+
+OPERATION_SENSORS: tuple[OperationSensorDescription, ...] = (
+    # --- sichtbar ---
+    OperationSensorDescription(
+        key="operation_type",
+        value_fn=lambda v: v.type or v.subtype or "Einsatz",
+    ),
+    OperationSensorDescription(key="operation_subtype", value_fn=lambda v: v.subtype),
+    OperationSensorDescription(
+        key="operation_alarm_text", value_fn=lambda v: v.alarm_text
+    ),
+    OperationSensorDescription(key="operation_number", value_fn=lambda v: v.number),
+    OperationSensorDescription(
+        key="operation_alarm_level", value_fn=lambda v: v.alarm_level
+    ),
+    OperationSensorDescription(
+        key="operation_municipality", value_fn=lambda v: v.municipality
+    ),
+    OperationSensorDescription(key="operation_address", value_fn=lambda v: v.address),
+    OperationSensorDescription(
+        key="operation_location_info", value_fn=lambda v: v.location_info
+    ),
+    OperationSensorDescription(
+        key="operation_talk_group", value_fn=lambda v: v.talk_group
+    ),
+    OperationSensorDescription(
+        key="operation_dispatched",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda v: v.dispatched,
+    ),
+    OperationSensorDescription(key="operation_units", value_fn=lambda v: v.units_text),
+    # --- nur „Letzter Einsatz“ ---
+    OperationSensorDescription(
+        key="operation_ended",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda v: v.ended,
+        slots=(SLOT_PREVIOUS,),
+    ),
+    OperationSensorDescription(
+        key="operation_duration",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        value_fn=lambda v: v.duration_minutes,
+        slots=(SLOT_PREVIOUS,),
+    ),
+    # --- standardmäßig deaktiviert ---
+    OperationSensorDescription(
+        key="operation_priority",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.priority,
+    ),
+    OperationSensorDescription(
+        key="operation_category",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.category,
+    ),
+    OperationSensorDescription(
+        key="operation_postal_code",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.postal_code,
+    ),
+    OperationSensorDescription(
+        key="operation_involved",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.involved,
+    ),
+    OperationSensorDescription(
+        key="operation_created",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.created,
+    ),
+    OperationSensorDescription(
+        key="operation_siren_program",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.siren_program,
+    ),
+    OperationSensorDescription(
+        key="operation_last_action",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.last_action,
+    ),
+    OperationSensorDescription(
+        key="operation_open_actions",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.open_actions,
+    ),
+    OperationSensorDescription(
+        key="operation_call_source",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.call_source,
+    ),
+    OperationSensorDescription(
+        key="operation_unit_count",
+        entity_registry_enabled_default=False,
+        value_fn=lambda v: v.unit_count,
+    ),
+    # --- Diagnose ---
+    OperationSensorDescription(
+        key="operation_esz",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda v: v.esz,
+    ),
+)
+
+
+class OperationSensor(FireOpsOperationEntity, SensorEntity):
+    """Ein Wert des aktuellen bzw. letzten Einsatzes."""
+
+    entity_description: OperationSensorDescription
+
+    def __init__(
+        self,
+        data: FireOpsRuntimeData,
+        slot: str,
+        description: OperationSensorDescription,
+    ) -> None:
+        """Sensor anlegen."""
+        super().__init__(data, slot, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> str | int | datetime | None:
+        """Wert des Einsatzes; ohne Einsatz „Kein Einsatz“ bzw. unbekannt."""
+        view = self.view
+        if view is None:
+            return (
+                STATE_NO_OPERATION
+                if self.entity_description.key == "operation_type"
+                else None
+            )
+        return self.entity_description.value_fn(view)
+
+
+class ActiveOperationsCountSensor(FireOpsOperationEntity, SensorEntity):
+    """Anzahl laufender Einsätze (am Gerät „Aktueller Einsatz“)."""
+
+    def __init__(self, data: FireOpsRuntimeData) -> None:
+        """Sensor anlegen."""
+        super().__init__(data, SLOT_CURRENT, "operation_active_count")
 
     @property
     def native_value(self) -> int:
-        """Anzahl aktiver Einsätze."""
-        return len(self.coordinator.data.operations)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Kurzinfo zu allen aktiven Einsätzen, neuester zuerst."""
-        return {
-            "operations": [
-                {
-                    "num_1": op.get("num_1"),
-                    "title": operation_title(op),
-                    "location": operation_location(op),
-                    "alarm_lev": op.get("alarm_lev"),
-                    "exercise": op.get("exercise"),
-                    "firstdispatch_time": op.get("firstdispatch_time"),
-                }
-                for op in self.coordinator.data.sorted
-            ]
-        }
-
-
-class _OperationSlotSensor(FireOpsOperationEntity, SensorEntity):
-    """Basis für die Sensoren eines Einsatz-Platzes (1 = neuester)."""
-
-    KEY: str
-
-    def __init__(self, coordinator: OperationsCoordinator, slot: int) -> None:
-        """Sensor für Platz `slot` anlegen."""
-        super().__init__(coordinator, self._unique_key(slot), self.KEY)
-        self.slot = slot
-        self._attr_translation_placeholders = {"slot": str(slot)}
-
-    def _unique_key(self, slot: int) -> str:
-        return f"{self.KEY}_{slot}"
-
-    @property
-    def operation(self) -> dict[str, Any] | None:
-        """Einsatz auf diesem Platz oder None."""
-        return self.coordinator.data.slot(self.slot - 1)
-
-
-class OperationTitleSensor(_OperationSlotSensor):
-    """Einsatz N: Einsatzart als Zustand, alle Details als Attribute."""
-
-    KEY = "operation"
-
-    def _unique_key(self, slot: int) -> str:
-        # Platz 1 übernimmt die unique_id von „Aktueller Einsatz“ aus 0.1.x.
-        return "current_operation" if slot == 1 else super()._unique_key(slot)
-
-    @property
-    def native_value(self) -> str:
-        """Einsatzart oder „Kein Einsatz“."""
-        if (op := self.operation) is None:
-            return STATE_NO_OPERATION
-        return operation_title(op)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Ausgewählte Felder des Einsatzes (ohne Anruferdaten)."""
-        if (op := self.operation) is None:
-            return {}
-        return {key: op.get(key) for key in OPERATION_ATTRIBUTES}
-
-
-class OperationLocationSensor(_OperationSlotSensor):
-    """Einsatz N Ort."""
-
-    KEY = "operation_location"
-
-    @property
-    def native_value(self) -> str | None:
-        """Adresse und Gemeinde, sonst unbekannt."""
-        return operation_location(op) if (op := self.operation) else None
-
-
-class OperationAlarmLevelSensor(_OperationSlotSensor):
-    """Einsatz N Alarmstufe (0–3)."""
-
-    KEY = "operation_alarm_level"
-
-    @property
-    def native_value(self) -> int | None:
-        """Alarmstufe oder unbekannt."""
-        if (op := self.operation) is None:
-            return None
-        level = op.get("alarm_lev")
-        return level if isinstance(level, int) else None
-
-
-class OperationDispatchedSensor(_OperationSlotSensor):
-    """Einsatz N Alarmierung (Zeitpunkt der ersten Alarmierung)."""
-
-    KEY = "operation_dispatched"
-    _attr_device_class = SensorDeviceClass.TIMESTAMP
-
-    @property
-    def native_value(self) -> datetime | None:
-        """`firstdispatch_time`, ersatzweise `create_time`."""
-        if (op := self.operation) is None:
-            return None
-        return parse_datetime(op.get("firstdispatch_time")) or parse_datetime(
-            op.get("create_time")
-        )
+        """Anzahl laufender Einsätze."""
+        return len(self.coordinator.data.active)
 
 
 # ----------------------------------------------------------------------
-# Fahrzeuge
+# Fahrzeug-Sensoren
 # ----------------------------------------------------------------------
 
 
-class UnitStatusSensor(FireOpsUnitEntity, SensorEntity):
-    """Status-Code der Einheit (z. B. FW, AU, AE) mit Klartext als Attribut."""
+@dataclass(frozen=True, kw_only=True)
+class UnitSensorDescription(SensorEntityDescription):
+    """Beschreibung eines Fahrzeug-Sensors (Werte aus den Fahrzeugdaten)."""
 
-    def __init__(self, coordinator: UnitsCoordinator, unit_key: str) -> None:
-        """Entität anlegen."""
-        super().__init__(coordinator, unit_key, "unit_status")
+    value_fn: Callable[[dict[str, Any]], str | datetime | None]
+
+
+UNIT_SENSORS: tuple[UnitSensorDescription, ...] = (
+    UnitSensorDescription(
+        key="unit_status", value_fn=lambda u: text(u.get("unit_status"))
+    ),
+    UnitSensorDescription(
+        key="unit_status_text",
+        value_fn=lambda u: (
+            UNIT_STATUS_TEXT.get(status, status)
+            if (status := text(u.get("unit_status")))
+            else None
+        ),
+    ),
+    UnitSensorDescription(
+        key="unit_operation", value_fn=lambda u: text(u.get("num_1"))
+    ),
+    UnitSensorDescription(
+        key="unit_last_status",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_registry_enabled_default=False,
+        value_fn=lambda u: parse_datetime(
+            u.get("lastStatusTimestamp"), EXPORT_TIME_ZONE
+        ),
+    ),
+    UnitSensorDescription(
+        key="unit_talk_group",
+        entity_registry_enabled_default=False,
+        value_fn=lambda u: text(u.get("act_tetragroup")),
+    ),
+    UnitSensorDescription(
+        key="unit_type",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda u: text(u.get("unityp")),
+    ),
+    UnitSensorDescription(
+        key="unit_unid",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda u: text(u.get("unid")),
+    ),
+    UnitSensorDescription(
+        key="unit_sybos_id",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda u: text(u.get("sybosId")),
+    ),
+)
+
+# Zeiten der Einheit im laufenden ÖÖLFV-Einsatz: (key, Feld, sichtbar?)
+UNIT_EVENT_TIMES: tuple[tuple[str, str, bool], ...] = (
+    ("unit_alerted", "alert_time", True),
+    ("unit_accepted", "accepted_time", False),
+    ("unit_enroute", "enroute_time", True),
+    ("unit_arrived", "arrive_time", True),
+    ("unit_free", "free_time", False),
+)
+
+
+class UnitSensor(FireOpsUnitEntity, SensorEntity):
+    """Ein Wert aus den Fahrzeugdaten."""
+
+    entity_description: UnitSensorDescription
+
+    def __init__(
+        self,
+        data: FireOpsRuntimeData,
+        unit_key: str,
+        description: UnitSensorDescription,
+    ) -> None:
+        """Sensor anlegen."""
+        super().__init__(data, unit_key, description.key)
+        self.entity_description = description
 
     @property
-    def native_value(self) -> str | None:
-        """Statuscode wie von der API geliefert."""
-        status = self.unit.get("unit_status")
-        return status if isinstance(status, str) and status else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Klartext des Status und Stammdaten der Einheit."""
-        status = self.native_value
-        return {
-            "status_text": UNIT_STATUS_TEXT.get(status or "", status),
-            **{key: self.unit.get(key) for key in UNIT_ATTRIBUTES},
-        }
+    def native_value(self) -> str | datetime | None:
+        """Wert aus den Fahrzeugdaten."""
+        return self.entity_description.value_fn(self.unit)
 
 
-class UnitLastStatusSensor(FireOpsUnitEntity, SensorEntity):
-    """Zeitpunkt der letzten Statusänderung."""
+class UnitEventTimeSensor(FireOpsUnitEventEntity, SensorEntity):
+    """Zeitpunkt (alarmiert, ausgerückt …) im laufenden ÖÖLFV-Einsatz."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
-    def __init__(self, coordinator: UnitsCoordinator, unit_key: str) -> None:
-        """Entität anlegen."""
-        super().__init__(coordinator, unit_key, "unit_last_status")
+    def __init__(
+        self,
+        data: FireOpsRuntimeData,
+        unit_key: str,
+        key: str,
+        field: str,
+        visible: bool,
+    ) -> None:
+        """Sensor anlegen."""
+        super().__init__(data, unit_key, key)
+        self._field = field
+        self._attr_entity_registry_enabled_default = visible
 
     @property
     def native_value(self) -> datetime | None:
-        """`lastStatusTimestamp`."""
-        return parse_datetime(self.unit.get("lastStatusTimestamp"))
+        """Zeit aus dem ÖÖLFV-Einsatz oder unbekannt, wenn kein Einsatz läuft."""
+        entry = self.event_entry
+        return export_time(entry.get(self._field)) if entry else None
 
 
 # ----------------------------------------------------------------------
@@ -315,3 +342,41 @@ class AbsenceTimeSensor(FireOpsAbsenceEntity, SensorEntity):
         """Zeitpunkt oder unbekannt."""
         data: AbsenceData = self.coordinator.data
         return getattr(data, self._field)
+
+
+# ----------------------------------------------------------------------
+# Einrichtung
+# ----------------------------------------------------------------------
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: FireOpsConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Sensoren anlegen."""
+    data = entry.runtime_data
+
+    entities: list[Entity] = [ActiveOperationsCountSensor(data)]
+    entities += [
+        OperationSensor(data, slot, description)
+        for description in OPERATION_SENSORS
+        for slot in description.slots
+    ]
+    if data.absence is not None:
+        entities += [
+            AbsenceTimeSensor(data.absence, key) for key in AbsenceTimeSensor.KEYS
+        ]
+    async_add_entities(entities)
+
+    def unit_entities(key: str, unit: dict[str, Any]) -> list[Entity]:
+        result: list[Entity] = [
+            UnitSensor(data, key, description) for description in UNIT_SENSORS
+        ]
+        result += [
+            UnitEventTimeSensor(data, key, sensor_key, field, visible)
+            for sensor_key, field, visible in UNIT_EVENT_TIMES
+        ]
+        return result
+
+    async_track_units(entry, data.units, async_add_entities, unit_entities)

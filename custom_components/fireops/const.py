@@ -21,52 +21,75 @@ CONFIGURATION_URL: Final = "https://einsatz.bfk-perg.at"
 # Seite, auf der Benutzer ihre persönlichen API-Tokens anlegen.
 TOKEN_URL: Final = "https://einsatz.bfk-perg.at/user/api-tokens"
 
-# Zweiter, optionaler Token für die User API (Permission `absence:manage`).
-# Der erste Token (Operations API) steht unter CONF_API_TOKEN.
-CONF_USER_API_TOKEN: Final = "user_api_token"
-CONF_REMOVE_USER_API_TOKEN: Final = "remove_user_api_token"
+# Bis 0.3.0 gab es einen zweiten Token für die User API. Seit 0.4.0 gibt es
+# nur noch einen Token (CONF_API_TOKEN); der Schlüssel wird nur noch bei der
+# Migration alter Einträge gebraucht.
+LEGACY_CONF_USER_API_TOKEN: Final = "user_api_token"
 
-# Endpunkte
+# ----------------------------------------------------------------------
+# Endpunkte und Permissions
+# ----------------------------------------------------------------------
 ENDPOINT_ACTIVE_OPERATIONS: Final = "/operations/active"  # operation:read
+ENDPOINT_LAST_OPERATIONS: Final = "/operations/last"  # operation:read
 ENDPOINT_UNITS: Final = "/operations/units"  # unit:read
 ENDPOINT_ABSENCE: Final = "/user/absence"  # absence:manage
+ENDPOINT_EXPORT_EVENTS: Final = "/ooelfv/export/events"  # event:export
+ENDPOINT_EXPORT_UNITS: Final = "/ooelfv/export/units"  # event:export
 
-# Aktive Einsätze: Limit 1 Request / 5 s pro Account. 30 s lassen Luft für
-# andere Clients desselben Accounts. In den Optionen einstellbar.
+# Optionale Permissions. Fehlt eine, wird der Teil abgeschaltet und ein
+# Reparatur-Hinweis angezeigt (Schlüssel = translation_key des Hinweises).
+PERMISSION_UNIT_READ: Final = "unit_read"
+PERMISSION_EVENT_EXPORT: Final = "event_export"
+PERMISSION_ABSENCE_MANAGE: Final = "absence_manage"
+
+# ----------------------------------------------------------------------
+# Abfrage-Intervalle (Rate Limits laut OpenAPI-Specs)
+# ----------------------------------------------------------------------
+# Aktive + letzte Einsätze: je 1 Request / 5 s pro Account. Einstellbar.
 DEFAULT_SCAN_INTERVAL: Final = 30
 MIN_SCAN_INTERVAL: Final = 10
 MAX_SCAN_INTERVAL: Final = 600
 
-# Fahrzeuge: Limit 1 Request / Minute pro Account. 65 s statt 60 s, damit
-# kleine Zeitabweichungen nicht zu HTTP 429 führen.
+# Fahrzeuge (beide APIs): 1 Request / Minute. 65 s gegen Zeitabweichungen.
 UNITS_SCAN_INTERVAL: Final = timedelta(seconds=65)
 
-# Abwesenheit: Limit 100 / Minute. Ändert sich selten; nach eigenen
-# Änderungen (setzen/beenden) wird sofort neu abgefragt.
+# ÖÖLFV-Einsätze: 12 Requests / Minute erlaubt; die API ist langsam.
+EXPORT_EVENTS_SCAN_INTERVAL: Final = timedelta(seconds=30)
+
+# Abwesenheit: 100 / Minute; nach eigenen Änderungen sofort neu abgefragt.
 ABSENCE_SCAN_INTERVAL: Final = timedelta(minutes=5)
 
-# Schalter „Abwesenheit“: Einschalten setzt eine Abwesenheit ab sofort für
-# diese Dauer (Stunden). In den Optionen einstellbar. Die API erlaubt
-# höchstens einen Monat; 720 h = 30 Tage.
-CONF_ABSENCE_DURATION: Final = "absence_duration"
-DEFAULT_ABSENCE_DURATION: Final = 8
-MIN_ABSENCE_DURATION: Final = 1
-MAX_ABSENCE_DURATION: Final = 720
+# Zeitüberschreitungen. Die ÖÖLFV-Export-API antwortet oft langsam.
+REQUEST_TIMEOUT: Final = timedelta(seconds=15)
+EXPORT_REQUEST_TIMEOUT: Final = timedelta(seconds=60)
 
 # Bei HTTP 429 wird bei GET-Abfragen höchstens so lange (Sekunden) auf
 # `Retry-After` gewartet und dann genau einmal neu versucht. Längere
 # Wartezeiten übernimmt der Coordinator (nächste Abfrage nach Retry-After).
 MAX_RETRY_AFTER: Final = 10
 
-REQUEST_TIMEOUT: Final = timedelta(seconds=15)
+# Die ÖÖLFV-API liefert Zeiten ohne Zeitzone; sie sind österreichische Zeit.
+EXPORT_TIME_ZONE: Final = "Europe/Vienna"
 
-# Anzahl fester „Plätze“ für gleichzeitige Einsätze im Gerät „Aktiver Einsatz“.
-# Platz 1 = zuletzt alarmierter Einsatz, Platz 2 = der davor. Weitere
-# Einsätze stehen im Attribut `operations` des Sensors „Anzahl“.
-OPERATION_SLOTS: Final = 2
+# ----------------------------------------------------------------------
+# Abwesenheit
+# ----------------------------------------------------------------------
+# Schalter „Abwesenheit“: Einschalten setzt eine Abwesenheit ab sofort für
+# diese Dauer (Stunden). Die API verlangt immer ein Ende (max. 1 Monat).
+CONF_ABSENCE_DURATION: Final = "absence_duration"
+DEFAULT_ABSENCE_DURATION: Final = 24
+MIN_ABSENCE_DURATION: Final = 1
+MAX_ABSENCE_DURATION: Final = 720
 
-# Zustand der Einsatz-Sensoren, wenn auf dem Platz kein Einsatz läuft.
+# ----------------------------------------------------------------------
+# Anzeige
+# ----------------------------------------------------------------------
+# Zustand „Einsatzart“, wenn auf dem Gerät kein Einsatz vorhanden ist.
 STATE_NO_OPERATION: Final = "Kein Einsatz"
+
+# Die zwei Einsatz-Geräte.
+SLOT_CURRENT: Final = "current"  # Aktueller Einsatz (nur laufend)
+SLOT_PREVIOUS: Final = "previous"  # Letzter Einsatz (offen oder beendet)
 
 # Bekannte Fahrzeug-Statuscodes laut OpenAPI-Spec. Unbekannte Codes werden
 # unverändert angezeigt.
@@ -75,6 +98,9 @@ UNIT_STATUS_TEXT: Final[dict[str, str]] = {
     "AU": "Ausgerückt",
     "AE": "Am Einsatzort",
 }
+
+# HA-Zustände dürfen höchstens 255 Zeichen lang sein.
+MAX_STATE_LENGTH: Final = 255
 
 # Service-Aktionen
 SERVICE_SET_ABSENCE: Final = "set_absence"

@@ -1,15 +1,17 @@
 """FireOPS-Integration für Home Assistant.
 
-Ablauf beim Start eines Config Entries:
-1. Client für die Operations API anlegen, aktive Einsätze sofort abfragen.
-   Schlägt das fehl, gilt der Eintrag als nicht eingerichtet:
+Ein Token, bis zu vier Datenquellen (siehe coordinator.py). Ablauf beim Start:
+
+1. Aktive und letzte Einsätze sofort abfragen. Schlägt das fehl, gilt der
+   Eintrag als nicht eingerichtet:
    - Anmeldefehler -> „Erneut authentifizieren“, KEIN automatischer Neuversuch
    - sonst -> Home Assistant versucht die Einrichtung später erneut
-2. Fahrzeuge abfragen. Ein Fehler hier blockiert die Einrichtung nicht;
-   Fahrzeug-Geräte entstehen, sobald Daten da sind.
-3. Falls ein User-API-Token eingetragen ist: Abwesenheit abfragen
-   (ebenfalls nicht blockierend).
-4. Plattformen laden.
+2. Abwesenheit abfragen (schnell). Fehlt `absence:manage`, wird das Gerät
+   „Abwesenheit“ nicht angelegt.
+3. Plattformen laden.
+4. ÖÖLFV-Einsätze und Fahrzeuge im Hintergrund holen – die ÖÖLFV-API ist
+   langsam, die Einrichtung wartet nicht darauf. Fahrzeug-Geräte entstehen,
+   sobald Daten da sind.
 """
 
 from __future__ import annotations
@@ -28,14 +30,21 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import FireOpsClient
-from .const import CONF_USER_API_TOKEN, DOMAIN
-from .coordinator import AbsenceCoordinator, OperationsCoordinator, UnitsCoordinator
+from .const import DOMAIN, LEGACY_CONF_USER_API_TOKEN, LOGGER
+from .coordinator import (
+    AbsenceCoordinator,
+    ExportEventsCoordinator,
+    OperationsCoordinator,
+    UnitsCoordinator,
+    delete_permission_issues,
+)
 from .services import async_setup_services
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.DATETIME,
     Platform.DEVICE_TRACKER,
+    Platform.GEO_LOCATION,
     Platform.SENSOR,
     Platform.SWITCH,
 ]
@@ -48,6 +57,7 @@ class FireOpsRuntimeData:
     """Alles, was ein geladener Eintrag zur Laufzeit braucht."""
 
     operations: OperationsCoordinator
+    export_events: ExportEventsCoordinator
     units: UnitsCoordinator
     absence: AbsenceCoordinator | None
 
@@ -61,28 +71,52 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> bool:
+    """Ältere Einträge auf das aktuelle Format bringen.
+
+    Version 1 -> 2 (0.4.0): Es gibt nur noch einen Token. Ein zweiter
+    „User-API-Token“ aus 0.2/0.3 wird verworfen; fehlt dem verbleibenden
+    Token `absence:manage`, erscheint ein Reparatur-Hinweis.
+    """
+    if entry.version == 1:
+        data = {CONF_API_TOKEN: entry.data[CONF_API_TOKEN]}
+        if entry.data.get(LEGACY_CONF_USER_API_TOKEN):
+            LOGGER.info(
+                "FireOPS 0.4.0: Der zweite Token (User API) wird nicht mehr genutzt"
+            )
+        hass.config_entries.async_update_entry(entry, data=data, version=2)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> bool:
     """Config Entry einrichten."""
-    session = async_get_clientsession(hass)
+    client = FireOpsClient(async_get_clientsession(hass), entry.data[CONF_API_TOKEN])
+    # Berechtigungen werden bei jedem Start neu festgestellt.
+    delete_permission_issues(hass, entry)
 
-    operations_client = FireOpsClient(session, entry.data[CONF_API_TOKEN])
-    operations = OperationsCoordinator(hass, entry, operations_client)
+    operations = OperationsCoordinator(hass, entry, client)
     await operations.async_config_entry_first_refresh()
 
-    units = UnitsCoordinator(hass, entry, operations_client)
-    await units.async_refresh()
+    absence: AbsenceCoordinator | None = AbsenceCoordinator(hass, entry, client)
+    await absence.async_refresh()
+    if not absence.permitted:
+        absence = None
 
-    absence: AbsenceCoordinator | None = None
-    if user_token := entry.data.get(CONF_USER_API_TOKEN):
-        absence = AbsenceCoordinator(hass, entry, FireOpsClient(session, user_token))
-        await absence.async_refresh()
+    export_events = ExportEventsCoordinator(hass, entry, client)
+    units = UnitsCoordinator(hass, entry, client)
 
-    entry.runtime_data = FireOpsRuntimeData(operations, units, absence)
-    _async_remove_legacy_device(hass, entry)
-    _async_remove_legacy_entities(hass, entry)
+    entry.runtime_data = FireOpsRuntimeData(operations, export_events, units, absence)
+    _async_remove_legacy(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+
+    # Langsame ÖÖLFV-API im Hintergrund – blockiert die Einrichtung nicht.
+    entry.async_create_background_task(
+        hass, export_events.async_refresh(), f"{DOMAIN}_export_events_first_refresh"
+    )
+    entry.async_create_background_task(
+        hass, units.async_refresh(), f"{DOMAIN}_units_first_refresh"
+    )
     return True
 
 
@@ -91,39 +125,64 @@ async def async_unload_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> 
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def _async_update_listener(
-    hass: HomeAssistant, entry: FireOpsConfigEntry
-) -> None:
-    """Nach Änderung der Optionen neu laden."""
-    await hass.config_entries.async_reload(entry.entry_id)
+async def async_remove_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
+    """Beim Löschen auch die Reparatur-Hinweise entfernen."""
+    delete_permission_issues(hass, entry)
 
 
-def _async_remove_legacy_device(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
-    """Gerät „FireOPS“ aus Version 0.1.x entfernen.
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: FireOpsConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Geräte löschen erlauben – aber nur Fahrzeuge, die FireOPS nicht mehr liefert."""
+    units = entry.runtime_data.units.data or {}
+    for domain, identifier in device.identifiers:
+        if domain != DOMAIN:
+            continue
+        prefix = f"{entry.entry_id}_unit_"
+        if identifier.startswith(prefix):
+            return identifier.removeprefix(prefix) not in units
+    return False
 
-    Seit 0.2.0 hängen die Einsatz-Entitäten am Gerät „Aktiver Einsatz“. Das
-    alte Gerät hatte als Kennung nur die Entry-ID.
-    """
-    registry = dr.async_get(hass)
-    if device := registry.async_get_device(identifiers={(DOMAIN, entry.entry_id)}):
-        registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
 
+# ----------------------------------------------------------------------
+# Aufräumen nach Updates
+# ----------------------------------------------------------------------
 
-# Entitäten, die es in früheren Versionen gab und die ersetzt wurden.
-# 0.2.0 -> 0.3.0: Binärsensor „Abwesenheit“ und Button „Abwesenheit beenden“
-# sind im Schalter „Abwesenheit“ aufgegangen.
+# Entitäten früherer Versionen, die ersetzt wurden: (Plattform, Schlüssel).
 LEGACY_ENTITIES: tuple[tuple[str, str], ...] = (
-    (Platform.BINARY_SENSOR, "absence_absent"),
+    # 0.1–0.3: Gerät „Aktiver Einsatz“ mit Plätzen 1/2
+    ("binary_sensor", "operation_active"),
+    ("sensor", "active_operations"),
+    ("sensor", "current_operation"),
+    ("sensor", "operation_2"),
+    *(
+        ("sensor", f"{key}_{slot}")
+        for key in (
+            "operation_location",
+            "operation_alarm_level",
+            "operation_dispatched",
+        )
+        for slot in (1, 2)
+    ),
+    # 0.2: Abwesenheit als Binärsensor und Button (seit 0.3 Schalter)
+    ("binary_sensor", "absence_absent"),
     ("button", "absence_end_absence"),
 )
 
+# Geräte früherer Versionen: „FireOPS“ (0.1), „Aktiver Einsatz“ (0.2–0.3).
+LEGACY_DEVICE_SUFFIXES: tuple[str, ...] = ("", "_operations")
 
-def _async_remove_legacy_entities(
-    hass: HomeAssistant, entry: FireOpsConfigEntry
-) -> None:
-    """Ersetzte Entitäten aus der Registry entfernen (sonst „nicht verfügbar“)."""
-    registry = er.async_get(hass)
+
+def _async_remove_legacy(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
+    """Ersetzte Entitäten und Geräte entfernen (sonst bleiben „nicht verfügbare“ Reste)."""
+    entities = er.async_get(hass)
     for platform, key in LEGACY_ENTITIES:
         unique_id = f"{entry.entry_id}_{key}"
-        if entity_id := registry.async_get_entity_id(platform, DOMAIN, unique_id):
-            registry.async_remove(entity_id)
+        if entity_id := entities.async_get_entity_id(platform, DOMAIN, unique_id):
+            entities.async_remove(entity_id)
+
+    devices = dr.async_get(hass)
+    for suffix in LEGACY_DEVICE_SUFFIXES:
+        identifier = (DOMAIN, f"{entry.entry_id}{suffix}")
+        if device := devices.async_get_device(identifiers={identifier}):
+            devices.async_remove_device(device.id)

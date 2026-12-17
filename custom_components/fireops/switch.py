@@ -2,7 +2,7 @@
 
 - Zustand: `an`, solange eine Abwesenheit aktiv ist (`is_absent`).
 - Einschalten: Abwesenheit ab sofort für die in den Optionen eingestellte
-  Dauer (Standard 8 Stunden) setzen – `POST /user/absence` mit `ends_at`.
+  Dauer (Standard 24 Stunden) setzen – `POST /user/absence` mit `ends_at`.
 - Ausschalten: Abwesenheit sofort beenden – `DELETE /user/absence`.
 
 Für ein bestimmtes Ende gibt es zusätzlich „Abwesend bis“ (datetime.py)
@@ -68,7 +68,7 @@ class AbsenceSwitch(FireOpsAbsenceEntity, SwitchEntity):
         """Ab sofort abwesend für die eingestellte Dauer.
 
         Läuft bereits eine Abwesenheit, passiert nichts – sonst würde ein
-        versehentliches Einschalten z. B. einen Urlaub auf 8 Stunden kürzen.
+        versehentliches Einschalten z. B. einen Urlaub auf 24 Stunden kürzen.
         """
         if self.coordinator.data is not None and self.coordinator.data.is_absent:
             return
@@ -85,14 +85,3 @@ class AbsenceSwitch(FireOpsAbsenceEntity, SwitchEntity):
         if self.coordinator.data is not None and not self.coordinator.data.is_absent:
             return
         await self.coordinator.async_end_absence()
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Ende der aktiven Abwesenheit und Dauer beim Einschalten."""
-        data = self.coordinator.data
-        return {
-            "ends_at": data.ends_at.isoformat()
-            if data.is_absent and data.ends_at
-            else None,
-            "turn_on_duration_hours": self.duration.total_seconds() / 3600,
-        }

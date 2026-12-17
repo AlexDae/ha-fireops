@@ -1,8 +1,9 @@
 """Schlanker API-Client für die FireOPS-API.
 
-Ein Client-Objekt gehört zu genau einem Token. Die Integration legt bis zu
-zwei an: einen für die Operations API (Einsätze, Fahrzeuge) und einen für
-die User API (Abwesenheit).
+Ein Client-Objekt gehört zu genau einem Token. Seit 0.4.0 nutzt die
+Integration einen einzigen Token für alle drei APIs (Operations API,
+ÖÖLFV-Export-API, User API); welche Teile funktionieren, hängt von den
+Permissions des Tokens ab.
 
 Der Client übersetzt HTTP-Fehler in eigene Ausnahmen, damit der Rest der
 Integration keine Statuscodes kennen muss.
@@ -24,7 +25,11 @@ from .const import (
     DEFAULT_BASE_URL,
     ENDPOINT_ABSENCE,
     ENDPOINT_ACTIVE_OPERATIONS,
+    ENDPOINT_EXPORT_EVENTS,
+    ENDPOINT_EXPORT_UNITS,
+    ENDPOINT_LAST_OPERATIONS,
     ENDPOINT_UNITS,
+    EXPORT_REQUEST_TIMEOUT,
     LOGGER,
     MAX_RETRY_AFTER,
     REQUEST_TIMEOUT,
@@ -94,9 +99,25 @@ class FireOpsClient:
         """Aktive Einsätze der Feuerwehr (leere Liste = keiner). `operation:read`."""
         return await self._get_list(ENDPOINT_ACTIVE_OPERATIONS)
 
+    async def async_get_last_operations(self) -> list[dict[str, Any]]:
+        """Die letzten 20 Einsätze inkl. beendeter. `operation:read`."""
+        return await self._get_list(ENDPOINT_LAST_OPERATIONS)
+
     async def async_get_units(self) -> list[dict[str, Any]]:
         """Status aller Einheiten (Florianstation, Fahrzeuge). `unit:read`."""
         return await self._get_list(ENDPOINT_UNITS)
+
+    # ------------------------------------------------------------------
+    # ÖÖLFV-Export-API (langsam, daher eigene Zeitüberschreitung)
+    # ------------------------------------------------------------------
+
+    async def async_get_export_events(self) -> list[dict[str, Any]]:
+        """Offene und bis 3 Tage alte Einsätze, Feldnamen wie ÖÖLFV. `event:export`."""
+        return await self._get_wrapped_list(ENDPOINT_EXPORT_EVENTS, "event")
+
+    async def async_get_export_units(self) -> list[dict[str, Any]]:
+        """Fahrzeuge inkl. Position, Feldnamen wie ÖÖLFV. `event:export`."""
+        return await self._get_wrapped_list(ENDPOINT_EXPORT_UNITS, "unit")
 
     # ------------------------------------------------------------------
     # User API
@@ -146,23 +167,47 @@ class FireOpsClient:
             )
         return [item for item in data if isinstance(item, dict)]
 
-    async def _get_with_retry(self, path: str) -> Any:
+    async def _get_wrapped_list(self, path: str, key: str) -> list[dict[str, Any]]:
+        """GET auf einen ÖÖLFV-Endpunkt: Antwort `{"<key>": [ ... ]}`."""
+        try:
+            data = await self._get_with_retry(
+                path, EXPORT_REQUEST_TIMEOUT.total_seconds()
+            )
+        except FireOpsUnprocessableError as err:
+            raise FireOpsNoFiredepartmentError(str(err)) from err
+        if isinstance(data, dict):
+            data = data.get(key, [])
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            raise FireOpsConnectionError(
+                f"Unerwartete Antwort: Liste erwartet, {type(data).__name__} erhalten"
+            )
+        return [item for item in data if isinstance(item, dict)]
+
+    async def _get_with_retry(
+        self, path: str, timeout: float = REQUEST_TIMEOUT.total_seconds()
+    ) -> Any:
         """GET mit höchstens einem Wiederholungsversuch – nur bei kurzem 429.
 
         Typischer Fall: Direkt nach der Einrichtung hat der Config Flow den
         Token gerade geprüft, und Sekunden später fragt der Coordinator ab.
         """
         try:
-            return await self._request("GET", path)
+            return await self._request("GET", path, timeout=timeout)
         except FireOpsRateLimitError as err:
             if err.retry_after is None or err.retry_after > MAX_RETRY_AFTER:
                 raise
             LOGGER.debug("Rate Limit auf %s, warte %s s", path, err.retry_after)
             await asyncio.sleep(err.retry_after)
-            return await self._request("GET", path)
+            return await self._request("GET", path, timeout=timeout)
 
     async def _request(
-        self, method: str, path: str, json: dict[str, Any] | None = None
+        self,
+        method: str,
+        path: str,
+        json: dict[str, Any] | None = None,
+        timeout: float = REQUEST_TIMEOUT.total_seconds(),
     ) -> Any:
         """Request ausführen und das JSON oder eine passende Ausnahme liefern."""
         url = f"{self._base_url}{path}"
@@ -176,7 +221,7 @@ class FireOpsClient:
                 url,
                 headers=headers,
                 json=json,
-                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT.total_seconds()),
+                timeout=aiohttp.ClientTimeout(total=timeout),
             ) as response:
                 if response.status in (200, 201):
                     return await response.json(content_type=None)
@@ -209,10 +254,10 @@ class FireOpsClient:
         try:
             body = await response.json(content_type=None)
         except (aiohttp.ClientError, ValueError):
-            return response.reason or ""
+            return getattr(response, "reason", None) or ""
         if isinstance(body, dict) and isinstance(body.get("message"), str):
             return body["message"]
-        return response.reason or ""
+        return getattr(response, "reason", None) or ""
 
 
 def _iso(value: datetime) -> str:

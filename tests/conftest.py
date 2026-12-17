@@ -1,28 +1,29 @@
-"""Gemeinsame Test-Fixtures."""
+"""Gemeinsame Test-Fixtures.
+
+Alle Tokens hier sind Platzhalter – NIE echte Tokens verwenden (CLAUDE.md).
+"""
 
 from __future__ import annotations
 
 from collections.abc import Generator
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 
 from homeassistant.const import CONF_API_TOKEN
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.fireops.const import (
-    CONF_USER_API_TOKEN,
-    DEFAULT_BASE_URL,
-    DOMAIN,
-)
+from custom_components.fireops.const import DEFAULT_BASE_URL, DOMAIN
 
 ACTIVE_URL = f"{DEFAULT_BASE_URL}/operations/active"
+LAST_URL = f"{DEFAULT_BASE_URL}/operations/last"
 UNITS_URL = f"{DEFAULT_BASE_URL}/operations/units"
 ABSENCE_URL = f"{DEFAULT_BASE_URL}/user/absence"
+EXPORT_EVENTS_URL = f"{DEFAULT_BASE_URL}/ooelfv/export/events"
+EXPORT_UNITS_URL = f"{DEFAULT_BASE_URL}/ooelfv/export/units"
 
-# Platzhalter – NIE echte Tokens verwenden (siehe CLAUDE.md).
 TOKEN = "1|testtoken"
-USER_TOKEN = "2|testusertoken"
 
 NO_ABSENCE: dict[str, Any] = {
     "is_absent": False,
@@ -31,6 +32,8 @@ NO_ABSENCE: dict[str, Any] = {
     "upcoming_starts_at": None,
     "upcoming_ends_at": None,
 }
+FORBIDDEN = {"message": "This action is unauthorized."}
+UNAUTH = {"message": "Unauthenticated."}
 
 
 @pytest.fixture(autouse=True)
@@ -47,67 +50,48 @@ def no_sleep() -> Generator[AsyncMock]:
 
 @pytest.fixture
 def mock_entry() -> MockConfigEntry:
-    """Ein eingerichteter FireOPS-Eintrag ohne User-API-Token."""
+    """Ein eingerichteter FireOPS-Eintrag (aktuelles Format, Version 2)."""
     return MockConfigEntry(
         domain=DOMAIN,
         title="FireOPS (unofficial)",
         data={CONF_API_TOKEN: TOKEN},
         unique_id="abc",
+        version=2,
     )
 
 
-@pytest.fixture
-def mock_entry_user() -> MockConfigEntry:
-    """Ein eingerichteter FireOPS-Eintrag mit User-API-Token."""
-    return MockConfigEntry(
-        domain=DOMAIN,
-        title="FireOPS (unofficial)",
-        data={CONF_API_TOKEN: TOKEN, CONF_USER_API_TOKEN: USER_TOKEN},
-        unique_id="abcd",
-    )
-
-
-def unit(**overrides: Any) -> dict[str, Any]:
-    """Beispiel-Einheit nach Schema `OperationUnit` aus der OpenAPI-Spec."""
-    data: dict[str, Any] = {
-        "id": 145,
-        "unid": "4230401",
-        "unid_long": "TLF Baumgartenberg",
-        "eid": 0,
-        "num_1": None,
-        "callname": "TANK",
-        "unityp": "TLF-2",
-        "unit_status": "FW",
-        "lastStatusTimestamp": "2024-06-15T12:30:00+02:00",
-        "status_florianstation": "",
-        "latitude": 48.21516,
-        "longitude": 14.74387,
-        "s_name": "Baumgartenberg",
-        "act_tetragroup": "FW-PE-HAUPT",
-        "event_id": None,
-        "created_at": "2024-06-15T12:30:00+02:00",
-        "updated_at": "2024-06-15T12:30:00+02:00",
+def mock_api(
+    aioclient_mock: AiohttpClientMocker,
+    *,
+    active: list | None = None,
+    last: list | None = None,
+    export_events: list | None = None,
+    export_units: list | None = None,
+    units: list | None = None,
+    absence: dict | None = None,
+    statuses: dict[str, tuple[int, dict]] | None = None,
+) -> None:
+    """Alle Endpunkte registrieren. `statuses` überschreibt einzelne mit Fehlern."""
+    active = active or []
+    bodies: dict[str, Any] = {
+        ACTIVE_URL: active,
+        LAST_URL: last if last is not None else list(active),
+        EXPORT_EVENTS_URL: {"event": export_events or []},
+        EXPORT_UNITS_URL: {"unit": export_units or []},
+        UNITS_URL: units or [],
+        ABSENCE_URL: absence or NO_ABSENCE,
     }
-    data.update(overrides)
-    return data
-
-
-def florian_station(**overrides: Any) -> dict[str, Any]:
-    """Die Florianstation als Einheit (Typ FEUERW)."""
-    data: dict[str, Any] = {
-        "id": 144,
-        "unid": "4230400",
-        "unid_long": "Florian Baumgartenberg",
-        "callname": None,
-        "unityp": "FEUERW",
-        "status_florianstation": "0",
-    }
-    data.update(overrides)
-    return unit(**data)
+    statuses = statuses or {}
+    for url, body in bodies.items():
+        if url in statuses:
+            status, error = statuses[url]
+            aioclient_mock.get(url, status=status, json=error)
+        else:
+            aioclient_mock.get(url, json=body)
 
 
 def operation(**overrides: Any) -> dict[str, Any]:
-    """Beispiel-Einsatz nach Schema `OperationEvent` aus der OpenAPI-Spec."""
+    """Beispiel-Einsatz nach Schema `OperationEvent` (Operations API)."""
     data: dict[str, Any] = {
         "id": 4271,
         "created_at": "2024-06-15T12:30:00+02:00",
@@ -121,7 +105,7 @@ def operation(**overrides: Any) -> dict[str, Any]:
         "tycod": "B0-BMA",
         "sub_tycod": "BMA1-BR",
         "typ_eng": "Brandmeldealarm",
-        "sub_eng": "Brandmeldealarm",
+        "sub_eng": "Brandmeldealarm Objekt",
         "event_alarmtext": "Brandmeldealarm ausgelöst",
         "create_time": "2024-06-15T12:30:00+02:00",
         "firstdispatch_time": "2024-06-15T12:30:15+02:00",
@@ -145,3 +129,130 @@ def operation(**overrides: Any) -> dict[str, Any]:
     }
     data.update(overrides)
     return data
+
+
+def export_event(**overrides: Any) -> dict[str, Any]:
+    """Beispiel-Einsatz nach Schema `OoelfvEvent` (ÖÖLFV-Export, ohne Zeitzone)."""
+    data: dict[str, Any] = {
+        "eid": 122,
+        "num_1": "M99260527143421",
+        "municipal": "Baumgartenberg",
+        "street": "Musterstraße",
+        "st_num": "3",
+        "plz": "4342",
+        "location": "Musterstraße 3 Baumgartenberg",
+        "location_info": "Erdgeschoß",
+        "tycod": "B0-BMA",
+        "sub_tycod": "BMA1-BR",
+        "typ_eng": "Brandmeldealarm",
+        "sub_eng": "Brandmeldealarm Objekt",
+        "priority": 1,
+        "alarm_lev": 1,
+        "event_alarmtext": "Brandmeldealarm ausgelöst",
+        "exercise": "N",
+        "create_time": "2024-06-15 12:30:00",
+        "firstdispatch_time": "2024-06-15 12:30:15",
+        "free_time": None,
+        "esz_name": "401010001",
+        "esz_fw_name": "Feuerwehr Baumgartenberg",
+        "latitude": 48.21516,
+        "longitude": 14.74387,
+        "talk_group": "FW-PE-HAUPT",
+        "caller_name": "Max Mustermann",
+        "caller_number": "+43123456789",
+        "call_sour": "122",
+        "units": [
+            {
+                "unit": [
+                    {
+                        "unid": "4230401",
+                        "unid_long": "TLF",
+                        "s_name": "Baumgartenberg",
+                        "dispatch_time": "2024-06-15 12:30:20",
+                        "alert_time": "2024-06-15 12:30:25",
+                        "accepted_time": "2024-06-15 12:31:00",
+                        "enroute_time": "2024-06-15 12:35:00",
+                        "arrive_time": "2024-06-15 12:42:00",
+                        "free_time": None,
+                        "sirenprogram": "FEUER",
+                    },
+                    {
+                        "unid": "9999999",
+                        "unid_long": "Feuerwehr/Florian Nachbarort",
+                        "s_name": "Nachbarort",
+                        "alert_time": "2024-06-15 12:31:00",
+                        "sirenprogram": "KEIN PROGRAMM",
+                    },
+                ]
+            }
+        ],
+        "calldata": [
+            {"call": [{"name": "Max Mustermann", "anrufertelefon": "+43123456789"}]}
+        ],
+        "actions": [
+            {
+                "action": [
+                    {
+                        "action": "Polizei verständigen",
+                        "status": "ERLEDIGT",
+                        "timestamp": "2024-06-15 12:33:00",
+                    },
+                    {
+                        "action": "Rettung nachalarmieren",
+                        "status": "OFFEN",
+                        "timestamp": "2024-06-15 12:40:00",
+                    },
+                ]
+            }
+        ],
+    }
+    data.update(overrides)
+    return data
+
+
+def export_unit(**overrides: Any) -> dict[str, Any]:
+    """Beispiel-Fahrzeug nach Schema `OoelfvUnit` (mit Position)."""
+    data: dict[str, Any] = {
+        "unid": "4230401",
+        "unid_long": "TLF",
+        "eid": 122,
+        "num_1": None,
+        "callname": "TANK",
+        "sybosId": "1234",
+        "unityp": "TLF-2",
+        "unit_status": "FW",
+        "lastStatusTimestamp": "2024-06-15 12:20:00",
+        "status_florianstation": "",
+        "latitude": 48.2201,
+        "longitude": 14.7502,
+        "station": "40710501",
+        "s_name": "Baumgartenberg",
+        "act_tetragroup": "FW_PE_HAUPT",
+    }
+    data.update(overrides)
+    return data
+
+
+def florian_station(**overrides: Any) -> dict[str, Any]:
+    """Die Florianstation als Einheit (Typ FEUERW)."""
+    data: dict[str, Any] = {
+        "unid": "4230400",
+        "unid_long": "Florian Baumgartenberg",
+        "callname": None,
+        "unityp": "FEUERW",
+        "status_florianstation": "0",
+        "sybosId": None,
+    }
+    data.update(overrides)
+    return export_unit(**data)
+
+
+@pytest.fixture
+def entity_registry_enabled_by_default() -> Generator[None]:
+    """Auch standardmäßig deaktivierte Entitäten aktivieren (wie im HA-Core)."""
+    with patch(
+        "homeassistant.helpers.entity.Entity.entity_registry_enabled_default",
+        new_callable=PropertyMock,
+        return_value=True,
+    ):
+        yield

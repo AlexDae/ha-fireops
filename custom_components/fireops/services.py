@@ -3,7 +3,7 @@
 - `fireops.set_absence`: Abwesenheit setzen (Ende Pflicht, Beginn optional)
 - `fireops.end_absence`: Abwesenheit sofort beenden
 
-Beide brauchen einen Eintrag mit User-API-Token (Permission
+Beide brauchen einen Token mit der Permission
 `absence:manage`). Sie werden nie automatisch wiederholt.
 """
 
@@ -54,7 +54,7 @@ def _absence_coordinator(hass: HomeAssistant, call: ServiceCall) -> AbsenceCoord
         )
     if entry.runtime_data.absence is None:
         raise ServiceValidationError(
-            translation_domain=DOMAIN, translation_key="no_user_api_token"
+            translation_domain=DOMAIN, translation_key="no_absence_permission"
         )
     return entry.runtime_data.absence
 
