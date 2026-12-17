@@ -6,114 +6,124 @@ richtet sich an alle, die den Code verstehen oder erweitern wollen.
 ## Überblick
 
 ```
-FireOPS-API                    Home Assistant
-───────────                    ─────────────────────────────────────────────
-                               ┌────────────────┐
-GET /operations/active  ◄───── │ FireOpsClient  │  api.py
-  (alle 30 s)                  └───────┬────────┘
-                                       │ Liste von Einsätzen
-                               ┌───────▼────────┐
-                               │ FireOpsCoord.  │  coordinator.py
-                               │ (ein Request   │
-                               │  pro Intervall)│
-                               └───────┬────────┘
-                    ┌──────────────────┼──────────────────┐
-           ┌────────▼───────┐ ┌────────▼───────┐ ┌────────▼───────┐
-           │ Einsatz aktiv  │ │ Aktueller      │ │ Aktive         │
-           │ (binary_sensor)│ │ Einsatz        │ │ Einsätze       │
-           └────────────────┘ └────────────────┘ └────────────────┘
+FireOPS-API                          Home Assistant
+───────────                          ─────────────────────────────────────────────
+                    Operations-Token
+GET /operations/active  ◄──────────  OperationsCoordinator (30 s) ─► Gerät „Aktiver Einsatz“
+GET /operations/units   ◄──────────  UnitsCoordinator      (65 s) ─► ein Gerät je Einheit
+                    User-API-Token
+GET /user/absence       ◄──────────  AbsenceCoordinator    (5 min)─► Gerät „Abwesenheit“
+POST/DELETE /user/absence ◄────────  Datum/Uhrzeit, Button, Aktionen
 ```
+
+Je Token gibt es einen `FireOpsClient`. Jeder Coordinator macht pro Intervall
+genau **eine** Anfrage, egal wie viele Entitäten an ihm hängen.
 
 ## Dateien
 
 | Datei | Aufgabe |
 |---|---|
-| `manifest.json` | Metadaten für Home Assistant: Domain `fireops`, Version, `config_flow: true` (Einrichtung über die Oberfläche), `iot_class: cloud_polling` |
-| `const.py` | Alle Konstanten: Basis-URL, Endpunkt, Standard-Intervall, Grenzen |
-| `api.py` | HTTP-Client. Kennt nur `GET /operations/active` und übersetzt HTTP-Fehler in eigene Ausnahmen |
-| `coordinator.py` | Fragt die API zyklisch ab und verteilt das Ergebnis an alle Entitäten. Bestimmt den „aktuellen“ Einsatz |
-| `__init__.py` | Einstiegspunkt: baut Client und Coordinator beim Start, lädt die Plattformen |
-| `config_flow.py` | Einrichtungsdialog (Token), erneute Anmeldung (Reauth) und Optionen (Intervall) |
-| `entity.py` | Gemeinsame Basisklasse: Gerät „FireOPS“, eindeutige IDs, übersetzte Namen |
-| `binary_sensor.py` | Entität „Einsatz aktiv“ |
-| `sensor.py` | Entitäten „Aktueller Einsatz“ und „Aktive Einsätze“ |
-| `strings.json`, `translations/*.json` | Texte für Dialoge und Entitätsnamen (Englisch als Basis, Deutsch) |
-| `icons.json` | Symbole der Entitäten (Material Design Icons) |
+| `manifest.json` | Metadaten: Domain `fireops`, Version, `config_flow: true`, `iot_class: cloud_polling` |
+| `const.py` | Alle Konstanten: URLs, Endpunkte, Intervalle, Anzahl Einsatz-Plätze, Statustexte |
+| `api.py` | HTTP-Client (ein Token je Instanz), übersetzt HTTP-Fehler in eigene Ausnahmen |
+| `coordinator.py` | Die drei Coordinators, Sortierung der Einsätze, Fehler → HA-Fehler, Schreiben der Abwesenheit |
+| `__init__.py` | Start: Clients und Coordinators anlegen, Plattformen laden, altes Gerät aus 0.1.x entfernen, Aktionen registrieren |
+| `config_flow.py` | Einrichtung (2 Schritte), Reauth (je Token), Neu konfigurieren, Optionen |
+| `entity.py` | Basisklassen je Gerät, Gerätenamen, dynamisches Anlegen neuer Einheiten |
+| `binary_sensor.py` | Aktiver Einsatz, Florianstation besetzt, Abwesenheit |
+| `sensor.py` | Anzahl, Einsatz-Plätze (Art, Ort, Alarmstufe, Alarmierung), Fahrzeugstatus, Abwesenheitszeiten |
+| `device_tracker.py` | Position je Einheit |
+| `datetime.py` | „Abwesend bis“ (setzen = POST) |
+| `button.py` | „Abwesenheit beenden“ (DELETE) |
+| `services.py`, `services.yaml` | Aktionen `fireops.set_absence`, `fireops.end_absence` |
+| `strings.json`, `translations/*.json` | Texte für Dialoge, Geräte, Entitäten, Fehler und Aktionen (Englisch, Deutsch) |
+| `icons.json` | Symbole der Entitäten und Aktionen |
 | `brand/icon.png`, `brand/icon@2x.png` | Symbol der Integration (256/512 px), angezeigt ab HA 2026.3 |
 
-## Ablauf
+## Geräte
 
-### Einrichtung (Config Flow)
+| Gerät | Kennung | Warum so |
+|---|---|---|
+| Aktiver Einsatz | `<entry_id>_operations` | Ein festes Gerät mit **festen Plätzen** statt ein Gerät je Einsatz: Entitäts-IDs bleiben gleich, Automationen funktionieren immer. Ein Gerät pro Einsatz würde bei jedem Einsatz neue Entitäten erzeugen und den Gerätebestand füllen |
+| je Einheit | `<entry_id>_unit_<unid>` | Fahrzeuge sind echte, dauerhafte Dinge – ein Gerät je Fahrzeug passt zu HA. `unid` ist die stabile ELS-Kennung |
+| Abwesenheit | `<entry_id>_absence` | Gehört zum User-Token, nicht zur Feuerwehr |
 
-1. Benutzer gibt den Token ein, Leerzeichen am Rand werden entfernt.
-2. Aus dem Token wird eine **unique_id** berechnet (erste 16 Zeichen des
-   SHA-256-Hashs). So kann derselbe Token nicht zweimal eingerichtet werden,
-   ohne dass der Token selbst als ID irgendwo auftaucht.
-3. Ein Test-Request gegen `/operations/active` prüft den Token. Jeder
-   Fehlerfall hat eine eigene, verständliche Meldung (siehe README).
-4. Bei Erfolg wird der Eintrag mit Titel „FireOPS“ angelegt.
+### Einsatz-Plätze
 
-### Start eines Eintrags
+`OPERATION_SLOTS = 2`. Die Einsätze werden nach `firstdispatch_time`
+(ersatzweise `create_time`, `created_at`, dann `id`) absteigend sortiert.
+Platz 1 = neuester, Platz 2 = zweitneuester. Alle Einsätze, auch ab dem
+dritten, stehen im Attribut `operations` des Sensors „Anzahl“. Die Anzahl
+der Plätze lässt sich über die Konstante erhöhen.
 
-1. `async_setup_entry` legt den `FireOpsClient` mit der gemeinsamen
-   HTTP-Session von Home Assistant an.
-2. Der Coordinator fragt **sofort** einmal ab
-   (`async_config_entry_first_refresh`). Schlägt das fehl, zeigt HA den
-   Eintrag als „Einrichtung wird erneut versucht“ und probiert es später
-   automatisch wieder.
-3. Erst danach werden die Entitäten angelegt.
-
-### Laufender Betrieb
-
-Der Coordinator fragt im eingestellten Intervall ab. Alle drei Entitäten
-lesen nur aus dem gemeinsamen Ergebnis. Es gibt also **einen** Request pro
-Intervall, egal wie viele Entitäten es gibt.
+Platz 1 übernimmt die unique_id `current_operation` aus 0.1.x, „Einsatz
+aktiv“ und „Anzahl“ behalten ihre unique_ids ebenfalls. Bestehende
+Installationen behalten dadurch ihre Entitäts-IDs.
 
 ## Fehlerbehandlung
 
-| HTTP-Antwort | Ausnahme in `api.py` | Reaktion in Home Assistant |
+| HTTP | Ausnahme (`api.py`) | Reaktion |
 |---|---|---|
-| 200 | – | Daten werden übernommen |
-| 401 | `FireOpsAuthError` | `ConfigEntryAuthFailed` → Hinweis „Erneut authentifizieren“ |
-| 403 (Permission fehlt) | `FireOpsPermissionError` | wie 401 |
-| 403 (Konto gesperrt) | `FireOpsAccountBlockedError` | vorübergehender Fehler, Entitäten „nicht verfügbar“, neuer Versuch im nächsten Intervall |
-| 422 | `FireOpsNoFiredepartmentError` | vorübergehender Fehler |
-| 429 | `FireOpsRateLimitError` | siehe unten |
-| sonst / Timeout / kein Netz | `FireOpsConnectionError` | vorübergehender Fehler |
+| 200/201 | – | Daten übernehmen |
+| 401 | `FireOpsAuthError` | **Polling dieses Coordinators endgültig aus**, Reauth-Dialog |
+| 403 (Permission) | `FireOpsPermissionError` | wie 401 – Ausnahme Fahrzeuge (siehe unten) |
+| 403 (gesperrt) | `FireOpsAccountBlockedError` | vorübergehend, nächster Versuch im Intervall |
+| 422 Einsätze/Fahrzeuge | `FireOpsNoFiredepartmentError` | vorübergehend |
+| 422 Abwesenheit setzen | `FireOpsUnprocessableError` | Meldung der API wird dem Benutzer gezeigt |
+| 429 | `FireOpsRateLimitError` | ≤ 10 s: einmal warten und neu (nur GET); sonst nächste Abfrage erst nach `Retry-After` |
+| sonst / Timeout | `FireOpsConnectionError` | vorübergehend |
 
-**Gesperrtes Konto vs. fehlende Permission:** Beide liefern HTTP 403. Laut
-API-Doku bleibt der Token bei einer Sperre gültig. Deshalb unterscheidet der
-Client anhand der Fehlermeldung („blocked“). Eine Sperre soll keinen neuen
-Token erzwingen.
+### Keine endlosen Versuche bei „Unauthenticated“
 
-**Rate Limit (429):** Die API erlaubt 1 Request alle 5 Sekunden pro Account
-und schickt bei Überschreitung `Retry-After` mit. Ist die Wartezeit
-höchstens 10 Sekunden, wartet der Client und versucht es **genau einmal**
-erneut. Das fängt vor allem den Fall direkt nach der Einrichtung ab: Der
-Config Flow hat den Token gerade geprüft, Sekunden später fragt der
-Coordinator zum ersten Mal ab. Längere Wartezeiten werden nicht abgewartet,
-sondern dem nächsten regulären Intervall überlassen.
+Anforderung: Kommt 401, darf nicht endlos weiter probiert werden. Umsetzung
+auf drei Ebenen:
 
-## Der „aktuelle“ Einsatz
+1. **Client:** 401/403 werden nie wiederholt.
+2. **Coordinator:** Bei einem Anmeldefehler setzt `FireOpsCoordinator._api_error`
+   `update_interval = None` und wirft `ConfigEntryAuthFailed`. Home Assistant
+   plant danach selbst keine Abfrage mehr; ohne Intervall bleibt es auch
+   dabei, wenn sich später noch eine Entität anmeldet (sonst würde HA
+   genau dann wieder eine Abfrage einplanen).
+3. **Reauth:** Erst ein neuer Token lädt den Eintrag neu, mit frischen
+   Coordinators.
 
-`/operations/active` kann mehrere Einsätze liefern. Als aktueller Einsatz
-gilt der mit dem spätesten `firstdispatch_time`, ersatzweise `create_time`
-bzw. `created_at`, bei Gleichstand die höhere `id`.
+Beim Start gilt: Lehnt FireOPS den Operations-Token ab, bleibt der Eintrag im
+Zustand „Einrichtung fehlgeschlagen“ – Home Assistant versucht bei
+Anmeldefehlern nicht automatisch erneut.
 
-Der Zustand des Sensors ist die beste vorhandene Klartext-Bezeichnung in
-dieser Reihenfolge: `sub_eng` → `typ_eng` → `event_alarmtext` → `tycod`.
-Zustände sind in Home Assistant auf 255 Zeichen begrenzt, daher wird
-gekürzt.
+Nachgewiesen in `tests/test_no_endless_retry.py`: ein simulierter Tag
+(in 10-Minuten-Schritten, also 144 fällige Abfragen je Coordinator) mit abgelehntem Token erzeugt höchstens eine abgelehnte
+Anfrage je Endpunkt plus die eine Prüfung durch den Reauth-Dialog.
+
+### Fahrzeuge ohne `unit:read`
+
+Fehlt nur diese Permission, ist das kein Grund für einen neuen Token. Der
+`UnitsCoordinator` schreibt einmal eine Warnung ins Log, setzt `permitted =
+False` und fragt nie wieder ab. Einsätze laufen normal weiter.
+
+### Abfragen beim Start
+
+Nur die aktiven Einsätze entscheiden, ob der Eintrag startet. Fahrzeuge und
+Abwesenheit werden danach mit `async_refresh()` geholt, ein Fehler dort
+blockiert nichts. Fahrzeug-Geräte entstehen, sobald die ersten Daten da sind
+(z. B. nach einem 429 direkt nach einem Neustart).
+
+## Reauth: welcher Token?
+
+Home Assistant sagt beim Reauth nicht, welcher Coordinator den Fehler
+ausgelöst hat. Der Dialog prüft deshalb beim Öffnen jeden gespeicherten Token
+genau einmal und zeigt nur die Felder der abgelehnten Tokens. Lässt sich
+nichts feststellen (Netzwerkfehler), zeigt er alle.
 
 ## Bewusste Entscheidungen
 
-- **Keine URL-Abfrage bei der Einrichtung:** Die Spec kennt nur einen
-  Produktivserver. Der Benutzer soll nur den Token eingeben müssen. Die URL
-  steht in `const.py`.
-- **Anruferdaten nie als Attribut:** Attribute werden im HA-Verlauf
-  gespeichert und sind für alle HA-Benutzer sichtbar.
-- **Zustand „Kein Einsatz“ als fester Text:** Freitext-Zustände (Einsatzart)
-  lassen sich in Home Assistant nicht übersetzen. Für Automationen ist daher
-  der Binärsensor gedacht, nicht der Text.
-- **Keine externen Python-Pakete:** Nur `aiohttp`, das in Home Assistant
-  ohnehin enthalten ist. Dadurch gibt es keine Installationsprobleme.
+- **User-API-Token optional:** Viele brauchen nur Einsätze. Abgefragt wird er
+  immer (Schritt 2), leer lassen überspringt.
+- **Zwei Tokens statt einem:** Die Operations-Daten sollten von einem eigenen
+  Account kommen (Rate Limit pro Account), die Abwesenheit gehört aber zum
+  persönlichen Account. Wer will, trägt denselben Token zweimal ein.
+- **Fahrzeugstatus als Code:** `FW`, `AU`, `AE` sind in Feuerwehrkreisen
+  gängig und für Automationen robust. Die Spec nennt nicht alle Codes,
+  daher kein Enum; Klartext im Attribut `status_text`.
+- **Anruferdaten nie als Attribut** (Datenschutz).
+- **Keine externen Python-Pakete:** nur `aiohttp`, das HA mitbringt.

@@ -6,61 +6,113 @@
 > oder unterstützt. Name und Logo „FireOPS“ gehören ihren Inhabern.
 
 Eigene Home-Assistant-Integration für [FireOPS](https://einsatz.bfk-perg.at).
-Sie zeigt in Home Assistant an, ob deine Feuerwehr gerade im Einsatz ist und
-um welchen Einsatz es sich handelt.
+Sie zeigt in Home Assistant an:
 
-> **Stand 0.1.0:** Die Integration liest ausschließlich die **aktiven Einsätze**
-> (`GET /operations/active`). Sie legt keine Einsätze an, beendet keine und
-> löst keine Alarmierung aus.
+- ob deine Feuerwehr gerade im Einsatz ist, und welche Einsätze (auch zwei gleichzeitig),
+- den Status und die Position jedes Fahrzeugs,
+- deine eigene Abwesenheit – und lässt dich sie setzen und beenden.
 
-## Was du bekommst
+Die Integration legt **keine** Einsätze an, beendet keine und löst keine
+Alarmierung aus.
 
-Nach der Einrichtung gibt es ein Gerät **FireOPS** mit drei Entitäten (das Gerät
-heißt bewusst nur „FireOPS“, damit die Entitäts-IDs kurz bleiben):
+## Geräte und Entitäten
 
-| Entität (bei deutscher HA-Sprache) | Typ | Inhalt |
-|---|---|---|
-| `binary_sensor.fireops_einsatz_aktiv` | Binärsensor | `an`, solange mindestens ein Einsatz aktiv ist. **Der beste Auslöser für Automationen.** |
-| `sensor.fireops_aktueller_einsatz` | Sensor | Einsatzart des aktuellen Einsatzes (z. B. „Brandmeldealarm“), sonst „Kein Einsatz“. Details stehen in den Attributen. |
-| `sensor.fireops_aktive_einsatze` | Sensor | Anzahl aktiver Einsätze; Attribut `operation_numbers` mit allen Einsatznummern. |
+Entitäts-IDs gelten für eine deutschsprachige Home-Assistant-Installation.
 
-Bei englischer HA-Sprache heißen die Entitäten `…_operation_active`,
-`…_current_operation` und `…_active_operations`.
+### Gerät „Aktiver Einsatz“
 
-**Attribute von „Aktueller Einsatz“** (direkt aus der API übernommen):
-`id`, `num_1` (Einsatznummer), `eid`, `tycod`, `sub_tycod`, `typ_eng`,
-`sub_eng`, `category`, `alarm_lev`, `exercise`, `event_alarmtext`,
-`municipal`, `location`, `location_info`, `location_involved`, `latitude`,
-`longitude`, `create_time`, `firstdispatch_time`, `firedepartment_id`,
-`firedepartment_name`, `firedepartment_dispatch_time`,
-`firedepartment_accepted_time`.
+| Entität | Inhalt |
+|---|---|
+| `binary_sensor.aktiver_einsatz` | `an`, solange mindestens ein Einsatz läuft. **Der Auslöser für Automationen.** |
+| `sensor.aktiver_einsatz_anzahl` | Anzahl laufender Einsätze. Attribut `operations` listet **alle** (Nummer, Art, Ort, Alarmstufe, Übung, Zeit), neuester zuerst |
+| `sensor.aktiver_einsatz_einsatz_1` | Einsatzart des **neuesten** Einsatzes (z. B. „Brandmeldealarm“), sonst „Kein Einsatz“. Alle Details als Attribute |
+| `sensor.aktiver_einsatz_einsatz_1_ort` | Adresse und Gemeinde |
+| `sensor.aktiver_einsatz_einsatz_1_alarmstufe` | Alarmstufe 0–3 |
+| `sensor.aktiver_einsatz_einsatz_1_alarmierung` | Zeitpunkt der ersten Alarmierung |
+| `sensor.aktiver_einsatz_einsatz_2` … | dasselbe für den **zweitneuesten** Einsatz |
 
-Laufen mehrere Einsätze gleichzeitig, gilt der **zuletzt alarmierte** als
-„aktueller“ Einsatz (nach `firstdispatch_time`).
+**Mehrere Einsätze gleichzeitig:** Platz 1 ist immer der zuletzt alarmierte
+Einsatz, Platz 2 der davor. Kommt ein neuer Einsatz dazu, rückt der bisherige
+auf Platz 2. Läuft nur einer, zeigt Platz 2 „Kein Einsatz“. Ab dem dritten
+gleichzeitigen Einsatz stehen die weiteren im Attribut `operations` des
+Sensors „Anzahl“.
 
-## Symbol
+**Attribute von „Einsatz 1/2“:** `id`, `num_1` (Einsatznummer), `eid`,
+`tycod`, `sub_tycod`, `typ_eng`, `sub_eng`, `category`, `alarm_lev`,
+`exercise`, `event_alarmtext`, `municipal`, `location`, `location_info`,
+`location_involved`, `latitude`, `longitude`, `create_time`,
+`firstdispatch_time`, `firedepartment_id`, `firedepartment_name`,
+`firedepartment_dispatch_time`, `firedepartment_accepted_time`.
 
-Das Symbol liegt in `custom_components/fireops/brand/` (`icon.png` 256 px,
-`icon@2x.png` 512 px). Home Assistant zeigt es ab **Version 2026.3** in der
-Integrationsliste an; ältere Versionen zeigen einen Platzhalter, die
-Integration funktioniert trotzdem.
+### Ein Gerät je Fahrzeug bzw. Einheit
+
+Aus der Units API entsteht für jede Einheit ein eigenes Gerät, benannt nach
+dem Rufnamen (z. B. „TANK“), ersatzweise dem Langnamen („Florian
+Baumgartenberg“). Beispiel für das Fahrzeug „TANK“:
+
+| Entität | Inhalt |
+|---|---|
+| `sensor.tank_status` | Statuscode, z. B. `FW` (Frei Wache), `AU` (Ausgerückt), `AE` (Am Einsatzort). Attribut `status_text` mit Klartext, außerdem Kennung, Typ, Funkgruppe und Einsatznummer |
+| `sensor.tank_letzte_statusanderung` | Zeitpunkt der letzten Statusänderung |
+| `device_tracker.tank_position` | GPS-Position (für die Karte) |
+| `binary_sensor.<name>_florianstation_besetzt` | nur bei Einheiten mit Florianstation |
+
+Neue Einheiten erscheinen automatisch. Einheiten, die FireOPS nicht mehr
+liefert, werden „nicht verfügbar“ und können über das Gerät gelöscht werden.
+
+### Gerät „Abwesenheit“ (nur mit User-API-Token)
+
+| Entität | Inhalt |
+|---|---|
+| `binary_sensor.abwesenheit` | `an`, solange du abwesend bist (FireOPS unterdrückt dann laute Benachrichtigungen und lehnt Einsätze automatisch ab) |
+| `sensor.abwesenheit_beginn` / `_ende` | Zeitraum der aktiven Abwesenheit |
+| `sensor.abwesenheit_geplant_ab` / `_geplant_bis` | eine bevorstehende, geplante Abwesenheit |
+| `datetime.abwesenheit_abwesend_bis` | **Setzen** = ab sofort abwesend bis zu diesem Zeitpunkt |
+| `button.abwesenheit_abwesenheit_beenden` | beendet alle offenen Abwesenheiten sofort |
+
+Dazu gibt es zwei **Aktionen** für Automationen und Skripte:
+
+```yaml
+# Abwesenheit mit Beginn und Ende (Beginn optional, max. 1 Monat im Voraus)
+action: fireops.set_absence
+data:
+  config_entry_id: <FireOPS-Eintrag auswählen>
+  starts_at: "2027-01-10 08:00:00"
+  ends_at: "2027-01-17 18:00:00"
+
+# Abwesenheit beenden
+action: fireops.end_absence
+data:
+  config_entry_id: <FireOPS-Eintrag auswählen>
+```
+
+**Achtung:** Laut FireOPS-API **ersetzt** jede neue Abwesenheit alle noch
+offenen, auch eine geplante.
 
 ## Voraussetzungen
 
-- Home Assistant **2025.2** oder neuer
+- Home Assistant **2026.2** oder neuer (das Symbol erscheint ab 2026.3)
 - Ein FireOPS-Benutzerkonto, dessen aktuellem Team eine Feuerwehr zugeordnet ist
-- Ein persönlicher API-Token mit der Permission **`operation:read`**
+- Persönliche API-Tokens (siehe unten)
 
-### API-Token anlegen
+### API-Tokens anlegen
 
-1. In FireOPS unter **Profil → API Tokens** (`https://einsatz.bfk-perg.at/user/api-tokens`) einen neuen Token erstellen.
-2. **Nur** die Permission `operation:read` auswählen. Mehr braucht die Integration nicht.
-3. Den Token kopieren; er wird nur einmal angezeigt.
+Tokens werden in FireOPS unter **Profil → API Tokens**
+(`https://einsatz.bfk-perg.at/user/api-tokens`) erstellt. Sie werden nur
+einmal angezeigt.
 
-**Empfehlung:** Für Home Assistant einen eigenen FireOPS-Benutzer verwenden.
-Das Rate Limit (1 Abfrage alle 5 Sekunden) gilt **pro Benutzer-Account**.
-Teilt sich Home Assistant den Account mit anderen Skripten, bremsen sie sich
-gegenseitig aus.
+| Token | Permissions | Pflicht? | Wofür |
+|---|---|---|---|
+| **Operations-API-Token** | `operation:read`, `unit:read` | ja (`unit:read` optional) | Einsätze; mit `unit:read` auch Fahrzeuge |
+| **User-API-Token** | `absence:manage` | nein | eigene Abwesenheit |
+
+Wähle je Token **nur** die genannten Permissions. Ohne `unit:read` läuft
+alles außer den Fahrzeugen; die Integration fragt sie dann gar nicht erst ab.
+
+**Empfehlung:** Für den Operations-Token einen eigenen FireOPS-Benutzer
+verwenden. Die Rate Limits gelten **pro Benutzer-Account**. Der User-API-Token
+muss dagegen von **dem** Benutzer stammen, dessen Abwesenheit verwaltet
+werden soll. Ein Token mit allen drei Permissions darf auch in beide Felder.
 
 ## Installation
 
@@ -85,34 +137,53 @@ Repository privat ist, bitte Variante A verwenden. Ist es öffentlich:
 
 1. **Einstellungen → Geräte & Dienste → Integration hinzufügen**
 2. Nach **FireOPS (unofficial)** suchen
-3. API-Token einfügen → **Absenden**
+3. **Schritt 1:** Operations-API-Token einfügen → **Absenden**
+4. **Schritt 2:** User-API-Token einfügen – oder leer lassen, wenn du die
+   Abwesenheit nicht brauchst → **Absenden**
 
-Der Token wird dabei sofort geprüft. Mögliche Meldungen:
+Jeder Token wird sofort mit **einer** Anfrage geprüft. Mögliche Meldungen:
 
 | Meldung | Bedeutung / Lösung |
 |---|---|
 | Der Token ist ungültig | Token falsch kopiert oder in FireOPS gelöscht |
-| Dem Token fehlt die Permission operation:read | Neuen Token mit `operation:read` anlegen |
+| Dem Token fehlt die Permission … | Neuen Token mit der genannten Permission anlegen |
 | Benutzerkonto ist gesperrt | Administrator kontaktieren; der Token funktioniert nach dem Entsperren wieder |
 | Keine Feuerwehr zugeordnet | Im FireOPS-Team des Benutzers fehlt die Feuerwehr |
 | Zu viele Anfragen | Ein paar Sekunden warten und erneut absenden |
 | Keine Verbindung | Internet/DNS von Home Assistant prüfen |
 
+### Tokens später ändern
+
+**Geräte & Dienste → FireOPS → ⋮ → Neu konfigurieren:** Operations- oder
+User-API-Token austauschen, einen User-API-Token nachtragen oder ihn
+entfernen. Leere Felder behalten den gespeicherten Token.
+
 ### Optionen
 
-Unter **Geräte & Dienste → FireOPS → Konfigurieren** lässt sich das
-**Abfrage-Intervall** einstellen (Standard 30 s, erlaubt 10–600 s).
+**Geräte & Dienste → FireOPS → Konfigurieren:** Abfrage-Intervall der
+Einsätze (Standard 30 s, erlaubt 10–600 s). Die anderen Intervalle sind fest,
+passend zu den Rate Limits der API:
 
-Kürzer ist nicht immer besser: Die API erlaubt höchstens eine Abfrage alle
-5 Sekunden pro Account. Bei Überschreitung werden die Entitäten für ein
-Intervall „nicht verfügbar“.
+| Daten | Intervall | API-Limit |
+|---|---|---|
+| Aktive Einsätze | 30 s (einstellbar) | 1 Anfrage / 5 s |
+| Fahrzeuge | 65 s | 1 Anfrage / Minute |
+| Abwesenheit | 5 min, sofort nach eigenen Änderungen | 100 / Minute |
 
-### Token läuft ab oder wird gelöscht
+Meldet die API „Zu viele Anfragen“, wartet die Integration so lange, wie die
+API es verlangt (`Retry-After`), und fragt erst dann wieder.
 
-Meldet die API, dass der Token ungültig ist oder die Permission fehlt, zeigt
-Home Assistant unter **Einstellungen** den Hinweis **„Erneut
-authentifizieren“**. Dort einfach einen neuen Token einfügen; Entitäten und
-Automationen bleiben erhalten.
+### Wenn ein Token abgelehnt wird
+
+Sobald FireOPS einen Token ablehnt (ungültig, gelöscht oder Permission
+entzogen), **stellt die Integration alle automatischen Anfragen mit diesem
+Token ein** – es wird nicht endlos weiter probiert. Home Assistant zeigt
+unter **Einstellungen** den Hinweis **„Erneut authentifizieren“**. Der
+Dialog erkennt, welcher der beiden Tokens betroffen ist, und fragt nur diesen
+ab. Danach läuft alles wieder; Entitäten und Automationen bleiben erhalten.
+
+Wird nur der User-API-Token abgelehnt, laufen Einsätze und Fahrzeuge
+normal weiter.
 
 ## Beispiel-Automation
 
@@ -120,7 +191,7 @@ Automationen bleiben erhalten.
 alias: Einsatz – Flurlicht an
 triggers:
   - trigger: state
-    entity_id: binary_sensor.fireops_einsatz_aktiv
+    entity_id: binary_sensor.aktiver_einsatz
     from: "off"
     to: "on"
 actions:
@@ -129,38 +200,35 @@ actions:
       entity_id: light.flur
   - action: notify.notify
     data:
-      title: "Einsatz: {{ states('sensor.fireops_aktueller_einsatz') }}"
-      message: >-
-        {{ state_attr('sensor.fireops_aktueller_einsatz', 'municipal') }}
-        {{ state_attr('sensor.fireops_aktueller_einsatz', 'location') }}
+      title: "Einsatz: {{ states('sensor.aktiver_einsatz_einsatz_1') }}"
+      message: "{{ states('sensor.aktiver_einsatz_einsatz_1_ort') }}"
 mode: single
 ```
 
 `from: "off"` sorgt dafür, dass die Automation nicht auslöst, wenn der Sensor
 nach einem Neustart oder einer kurzen Störung von „nicht verfügbar“ auf „an“
-wechselt.
+wechselt. Für einen **zweiten** gleichzeitigen Einsatz eignet sich ein
+Trigger auf `sensor.aktiver_einsatz_anzahl` (Zustand steigt).
 
 ## Datenschutz
 
-- **Anruferdaten** (`caller_*`) liefert die API nur mit der Permission
-  `event:view-personal-details`. Die Integration speichert sie **nie** als
-  Attribut, auch wenn der Token diese Permission hat, denn Attribute landen
-  im Verlauf der HA-Datenbank und sind für alle HA-Benutzer sichtbar.
-- Einsatzort und Alarmtext werden dagegen gespeichert (Attribute
-  `location`, `location_info`, `location_involved`, `event_alarmtext`).
-  Wenn das nicht gewünscht ist, die Entität
-  `sensor.fireops_aktueller_einsatz` in der
+- **Anruferdaten** (`caller_*`) speichert die Integration **nie** als
+  Attribut, auch wenn der Token sie liefern dürfte – Attribute landen im
+  Verlauf der HA-Datenbank und sind für alle HA-Benutzer sichtbar.
+- Einsatzort und Alarmtext werden gespeichert. Wenn das nicht gewünscht ist,
+  die Entitäten `sensor.aktiver_einsatz_einsatz_*` in der
   [Recorder-Konfiguration](https://www.home-assistant.io/integrations/recorder/)
   ausschließen.
-- Der Token wird nur in der Home-Assistant-Konfiguration gespeichert und nur
+- Fahrzeugpositionen werden wie jeder `device_tracker` im Verlauf gespeichert.
+- Tokens werden nur in der Home-Assistant-Konfiguration gespeichert und nur
   an `einsatz.bfk-perg.at` gesendet.
 
 ## Sicherheit
 
-In diesem Repository stehen **nie** echte Tokens oder Passwörter. Dein Token
-wird nur im Einrichtungsdialog eingegeben und von Home Assistant gespeichert.
-Mehrere automatische Sperren (pre-commit-Hooks, Prüfung auf GitHub) verhindern,
-dass versehentlich etwas eingecheckt wird – Details in
+In diesem Repository stehen **nie** echte Tokens oder Passwörter. Tokens
+werden nur im Einrichtungsdialog eingegeben und von Home Assistant
+gespeichert. Mehrere automatische Sperren (pre-commit-Hooks, Prüfung auf
+GitHub) verhindern, dass versehentlich etwas eingecheckt wird – Details in
 [docs/SICHERHEIT.md](docs/SICHERHEIT.md).
 
 ## Fehlersuche

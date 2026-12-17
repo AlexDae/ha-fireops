@@ -2,38 +2,66 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect FireOPS",
-        "description": "Create a personal API token at {token_url} with the permission `operation:read` and paste it here.",
+        "title": "Connect FireOPS – Operations API",
+        "description": "Step 1 of 2. Create a personal API token at {token_url} with the permission `operation:read` (add `unit:read` to also get vehicles) and paste it here.",
         "data": {
-          "api_token": "API token"
+          "api_token": "Operations API token"
         },
         "data_description": {
-          "api_token": "Personal API token. Only the permission operation:read is needed."
+          "api_token": "Used for active operations and vehicles."
+        }
+      },
+      "user_api": {
+        "title": "User API (absence)",
+        "description": "Step 2 of 2, optional. With a token with the permission `absence:manage` you can see and set your own absence. Leave empty to skip; you can add it later under “Reconfigure”.",
+        "data": {
+          "user_api_token": "User API token"
+        },
+        "data_description": {
+          "user_api_token": "Personal token of the user whose absence should be managed."
         }
       },
       "reauth_confirm": {
-        "title": "Renew FireOPS API token",
-        "description": "The stored token is no longer valid or lacks the permission `operation:read`. Create a new token at {token_url} and paste it here.",
+        "title": "Renew FireOPS token",
+        "description": "FireOPS rejected a stored token. Until a new token is entered, no further requests are made with it. Create a new token at {token_url} and paste it here.",
         "data": {
-          "api_token": "API token"
+          "api_token": "Operations API token",
+          "user_api_token": "User API token"
         },
         "data_description": {
-          "api_token": "New personal API token with the permission operation:read."
+          "api_token": "Permission operation:read (and unit:read for vehicles).",
+          "user_api_token": "Permission absence:manage."
+        }
+      },
+      "reconfigure": {
+        "title": "Change FireOPS tokens",
+        "description": "Leave a field empty to keep the stored token. Tokens are created at {token_url}.",
+        "data": {
+          "api_token": "Operations API token",
+          "user_api_token": "User API token",
+          "remove_user_api_token": "Remove User API token (no absence)"
+        },
+        "data_description": {
+          "api_token": "Permission operation:read (and unit:read for vehicles).",
+          "user_api_token": "Permission absence:manage."
         }
       }
     },
     "error": {
       "invalid_auth": "The token is invalid.",
       "missing_permission": "The token lacks the permission operation:read.",
+      "missing_permission_absence": "The token lacks the permission absence:manage.",
       "account_blocked": "The FireOPS user account is blocked. Contact your administrator.",
       "no_firedepartment": "The user's current team has no fire department assigned.",
       "rate_limited": "Too many requests. Wait a few seconds and try again.",
       "cannot_connect": "Could not connect to FireOPS.",
+      "token_required": "Enter a new token.",
       "unknown": "Unexpected error. Check the Home Assistant log."
     },
     "abort": {
       "already_configured": "This token is already configured.",
-      "reauth_successful": "The token was updated."
+      "reauth_successful": "The token was updated.",
+      "reconfigure_successful": "The tokens were updated."
     }
   },
   "options": {
@@ -41,26 +69,132 @@
       "init": {
         "title": "FireOPS options",
         "data": {
-          "scan_interval": "Polling interval"
+          "scan_interval": "Polling interval for active operations"
         },
         "data_description": {
-          "scan_interval": "How often active operations are fetched. The API allows at most one request every 5 seconds per user account."
+          "scan_interval": "The API allows at most one request every 5 seconds per user account. Vehicles are fetched every 65 seconds (API limit: once per minute)."
         }
       }
     }
   },
+  "device": {
+    "active_operation": {
+      "name": "Active operation"
+    },
+    "absence": {
+      "name": "Absence"
+    }
+  },
   "entity": {
     "binary_sensor": {
-      "operation_active": {
-        "name": "Operation active"
+      "florianstation": {
+        "name": "Florian station occupied"
+      }
+    },
+    "button": {
+      "end_absence": {
+        "name": "End absence"
+      }
+    },
+    "datetime": {
+      "absent_until": {
+        "name": "Absent until"
+      }
+    },
+    "device_tracker": {
+      "position": {
+        "name": "Position"
       }
     },
     "sensor": {
-      "current_operation": {
-        "name": "Current operation"
+      "operation_count": {
+        "name": "Count"
       },
-      "active_operations": {
-        "name": "Active operations"
+      "operation": {
+        "name": "Operation {slot}"
+      },
+      "operation_location": {
+        "name": "Operation {slot} location"
+      },
+      "operation_alarm_level": {
+        "name": "Operation {slot} alarm level"
+      },
+      "operation_dispatched": {
+        "name": "Operation {slot} dispatched"
+      },
+      "unit_status": {
+        "name": "Status"
+      },
+      "unit_last_status": {
+        "name": "Last status change"
+      },
+      "absence_starts_at": {
+        "name": "Start"
+      },
+      "absence_ends_at": {
+        "name": "End"
+      },
+      "absence_upcoming_starts_at": {
+        "name": "Planned from"
+      },
+      "absence_upcoming_ends_at": {
+        "name": "Planned until"
+      }
+    }
+  },
+  "exceptions": {
+    "absence_auth_failed": {
+      "message": "FireOPS rejected the User API token. Renew it under Settings → Devices & services."
+    },
+    "account_blocked": {
+      "message": "The FireOPS user account is blocked."
+    },
+    "absence_rejected": {
+      "message": "FireOPS rejected the absence: {message}"
+    },
+    "rate_limited": {
+      "message": "Too many requests to FireOPS. Try again in {seconds} seconds."
+    },
+    "cannot_connect": {
+      "message": "Could not reach FireOPS: {message}"
+    },
+    "entry_not_found": {
+      "message": "FireOPS entry not found."
+    },
+    "entry_not_loaded": {
+      "message": "The FireOPS entry is not loaded."
+    },
+    "no_user_api_token": {
+      "message": "No User API token is configured for this entry. Add one under “Reconfigure”."
+    }
+  },
+  "services": {
+    "set_absence": {
+      "name": "Set absence",
+      "description": "Sets your FireOPS absence. Loud notifications are suppressed and operations are declined automatically. Replaces any open absence.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS entry",
+          "description": "Entry with a User API token."
+        },
+        "ends_at": {
+          "name": "End",
+          "description": "End of the absence, at most one month ahead."
+        },
+        "starts_at": {
+          "name": "Start",
+          "description": "Optional. Without it the absence starts now."
+        }
+      }
+    },
+    "end_absence": {
+      "name": "End absence",
+      "description": "Ends all open absences immediately.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS entry",
+          "description": "Entry with a User API token."
+        }
       }
     }
   }

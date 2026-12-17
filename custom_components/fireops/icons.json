@@ -3,15 +3,74 @@
     "binary_sensor": {
       "operation_active": {
         "default": "mdi:fire-truck"
+      },
+      "absent": {
+        "default": "mdi:account-off",
+        "state": {
+          "off": "mdi:account-check"
+        }
+      },
+      "florianstation": {
+        "default": "mdi:home-account"
+      }
+    },
+    "button": {
+      "end_absence": {
+        "default": "mdi:account-check"
+      }
+    },
+    "datetime": {
+      "absent_until": {
+        "default": "mdi:calendar-end"
+      }
+    },
+    "device_tracker": {
+      "position": {
+        "default": "mdi:map-marker"
       }
     },
     "sensor": {
-      "current_operation": {
+      "operation_count": {
+        "default": "mdi:counter"
+      },
+      "operation": {
         "default": "mdi:fire-alert"
       },
-      "active_operations": {
-        "default": "mdi:counter"
+      "operation_location": {
+        "default": "mdi:map-marker-alert"
+      },
+      "operation_alarm_level": {
+        "default": "mdi:alarm-light"
+      },
+      "operation_dispatched": {
+        "default": "mdi:clock-alert-outline"
+      },
+      "unit_status": {
+        "default": "mdi:fire-truck"
+      },
+      "unit_last_status": {
+        "default": "mdi:history"
+      },
+      "absence_starts_at": {
+        "default": "mdi:calendar-start"
+      },
+      "absence_ends_at": {
+        "default": "mdi:calendar-end"
+      },
+      "absence_upcoming_starts_at": {
+        "default": "mdi:calendar-clock"
+      },
+      "absence_upcoming_ends_at": {
+        "default": "mdi:calendar-clock"
       }
+    }
+  },
+  "services": {
+    "set_absence": {
+      "service": "mdi:account-off"
+    },
+    "end_absence": {
+      "service": "mdi:account-check"
     }
   }
 }

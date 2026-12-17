@@ -1,20 +1,30 @@
-"""Schlanker API-Client für die FireOPS Operations API.
+"""Schlanker API-Client für die FireOPS-API.
 
-Der Client kennt bewusst nur einen Endpunkt (`GET /operations/active`) und
-übersetzt die HTTP-Fehler der API in eigene Ausnahmen. So muss der Rest der
-Integration keine Statuscodes kennen.
+Ein Client-Objekt gehört zu genau einem Token. Die Integration legt bis zu
+zwei an: einen für die Operations API (Einsätze, Fahrzeuge) und einen für
+die User API (Abwesenheit).
+
+Der Client übersetzt HTTP-Fehler in eigene Ausnahmen, damit der Rest der
+Integration keine Statuscodes kennen muss.
+
+Wichtig für „nicht endlos probieren“: Bei 401/403 wird hier NIE wiederholt.
+Nur bei 429 mit kurzer Wartezeit gibt es genau einen zweiten Versuch, und
+das nur bei lesenden Abfragen (GET).
 """
 
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from typing import Any
 
 import aiohttp
 
 from .const import (
     DEFAULT_BASE_URL,
+    ENDPOINT_ABSENCE,
     ENDPOINT_ACTIVE_OPERATIONS,
+    ENDPOINT_UNITS,
     LOGGER,
     MAX_RETRY_AFTER,
     REQUEST_TIMEOUT,
@@ -34,7 +44,7 @@ class FireOpsAuthError(FireOpsError):
 
 
 class FireOpsPermissionError(FireOpsAuthError):
-    """HTTP 403: Token hat nicht die Permission `operation:read`."""
+    """HTTP 403: Dem Token fehlt die nötige Permission."""
 
 
 class FireOpsAccountBlockedError(FireOpsError):
@@ -45,8 +55,12 @@ class FireOpsAccountBlockedError(FireOpsError):
     """
 
 
-class FireOpsNoFiredepartmentError(FireOpsError):
-    """HTTP 422: Dem aktuellen Team des Benutzers ist keine Feuerwehr zugeordnet."""
+class FireOpsUnprocessableError(FireOpsError):
+    """HTTP 422. Bedeutung hängt vom Endpunkt ab (siehe Unterklasse)."""
+
+
+class FireOpsNoFiredepartmentError(FireOpsUnprocessableError):
+    """HTTP 422 bei Einsätzen/Fahrzeugen: Team hat keine Feuerwehr zugeordnet."""
 
 
 class FireOpsRateLimitError(FireOpsError):
@@ -59,7 +73,7 @@ class FireOpsRateLimitError(FireOpsError):
 
 
 class FireOpsClient:
-    """Asynchroner Client für die FireOPS-API."""
+    """Asynchroner Client für die FireOPS-API (ein Token pro Instanz)."""
 
     def __init__(
         self,
@@ -72,42 +86,99 @@ class FireOpsClient:
         self._token = token
         self._base_url = base_url.rstrip("/")
 
+    # ------------------------------------------------------------------
+    # Operations API
+    # ------------------------------------------------------------------
+
     async def async_get_active_operations(self) -> list[dict[str, Any]]:
-        """Liefert alle aktiven Einsätze der Feuerwehr (leere Liste = keiner).
+        """Aktive Einsätze der Feuerwehr (leere Liste = keiner). `operation:read`."""
+        return await self._get_list(ENDPOINT_ACTIVE_OPERATIONS)
 
-        Kommt ein 429 mit kurzer `Retry-After`-Zeit, wird einmal gewartet und
-        erneut gefragt. Das passiert typischerweise direkt nach der
-        Einrichtung, weil der Config Flow den Token schon einmal geprüft hat.
+    async def async_get_units(self) -> list[dict[str, Any]]:
+        """Status aller Einheiten (Florianstation, Fahrzeuge). `unit:read`."""
+        return await self._get_list(ENDPOINT_UNITS)
+
+    # ------------------------------------------------------------------
+    # User API
+    # ------------------------------------------------------------------
+
+    async def async_get_absence(self) -> dict[str, Any]:
+        """Aktive und ggf. bevorstehende Abwesenheit. `absence:manage`."""
+        data = await self._get_with_retry(ENDPOINT_ABSENCE)
+        if not isinstance(data, dict):
+            raise FireOpsConnectionError(
+                f"Unerwartete Antwort: Objekt erwartet, {type(data).__name__} erhalten"
+            )
+        return data
+
+    async def async_set_absence(
+        self, ends_at: datetime, starts_at: datetime | None = None
+    ) -> dict[str, Any]:
+        """Neue Abwesenheit setzen. Ersetzt laut API alle noch offenen.
+
+        Zeitpunkte müssen eine Zeitzone haben. Ohne `starts_at` beginnt die
+        Abwesenheit sofort. Bei ungültigen Zeiten antwortet die API mit 422;
+        die Meldung steht dann in `FireOpsUnprocessableError`.
         """
-        try:
-            data = await self._request(ENDPOINT_ACTIVE_OPERATIONS)
-        except FireOpsRateLimitError as err:
-            if err.retry_after is None or err.retry_after > MAX_RETRY_AFTER:
-                raise
-            LOGGER.debug("Rate Limit erreicht, warte %s s", err.retry_after)
-            await asyncio.sleep(err.retry_after)
-            data = await self._request(ENDPOINT_ACTIVE_OPERATIONS)
+        payload: dict[str, str] = {"ends_at": _iso(ends_at)}
+        if starts_at is not None:
+            payload["starts_at"] = _iso(starts_at)
+        data = await self._request("POST", ENDPOINT_ABSENCE, json=payload)
+        return data if isinstance(data, dict) else {}
 
+    async def async_end_absence(self) -> None:
+        """Alle nicht beendeten Abwesenheiten sofort beenden."""
+        await self._request("DELETE", ENDPOINT_ABSENCE)
+
+    # ------------------------------------------------------------------
+    # Interna
+    # ------------------------------------------------------------------
+
+    async def _get_list(self, path: str) -> list[dict[str, Any]]:
+        """GET auf einen Listen-Endpunkt der Operations API."""
+        try:
+            data = await self._get_with_retry(path)
+        except FireOpsUnprocessableError as err:
+            raise FireOpsNoFiredepartmentError(str(err)) from err
         if not isinstance(data, list):
             raise FireOpsConnectionError(
                 f"Unerwartete Antwort: Liste erwartet, {type(data).__name__} erhalten"
             )
         return [item for item in data if isinstance(item, dict)]
 
-    async def _request(self, path: str) -> Any:
-        """GET-Request ausführen und das JSON oder eine passende Ausnahme liefern."""
+    async def _get_with_retry(self, path: str) -> Any:
+        """GET mit höchstens einem Wiederholungsversuch – nur bei kurzem 429.
+
+        Typischer Fall: Direkt nach der Einrichtung hat der Config Flow den
+        Token gerade geprüft, und Sekunden später fragt der Coordinator ab.
+        """
+        try:
+            return await self._request("GET", path)
+        except FireOpsRateLimitError as err:
+            if err.retry_after is None or err.retry_after > MAX_RETRY_AFTER:
+                raise
+            LOGGER.debug("Rate Limit auf %s, warte %s s", path, err.retry_after)
+            await asyncio.sleep(err.retry_after)
+            return await self._request("GET", path)
+
+    async def _request(
+        self, method: str, path: str, json: dict[str, Any] | None = None
+    ) -> Any:
+        """Request ausführen und das JSON oder eine passende Ausnahme liefern."""
         url = f"{self._base_url}{path}"
         headers = {
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/json",
         }
         try:
-            async with self._session.get(
+            async with self._session.request(
+                method,
                 url,
                 headers=headers,
+                json=json,
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT.total_seconds()),
             ) as response:
-                if response.status == 200:
+                if response.status in (200, 201):
                     return await response.json(content_type=None)
 
                 message = await self._error_message(response)
@@ -118,7 +189,7 @@ class FireOpsClient:
                         raise FireOpsAccountBlockedError(message)
                     raise FireOpsPermissionError(message)
                 if response.status == 422:
-                    raise FireOpsNoFiredepartmentError(message)
+                    raise FireOpsUnprocessableError(message)
                 if response.status == 429:
                     raise FireOpsRateLimitError(
                         message, _parse_retry_after(response.headers)
@@ -129,7 +200,7 @@ class FireOpsClient:
                 f"Verbindung zu FireOPS fehlgeschlagen: {err}"
             ) from err
         except ValueError as err:
-            # Ungültiges JSON im Body einer 200-Antwort.
+            # Ungültiges JSON im Body einer Erfolgsantwort.
             raise FireOpsConnectionError(f"Ungültiges JSON: {err}") from err
 
     @staticmethod
@@ -142,6 +213,13 @@ class FireOpsClient:
         if isinstance(body, dict) and isinstance(body.get("message"), str):
             return body["message"]
         return response.reason or ""
+
+
+def _iso(value: datetime) -> str:
+    """Zeitpunkt als ISO 8601 mit Offset (die User API erwartet `date-time`)."""
+    if value.tzinfo is None:
+        raise ValueError("Zeitpunkt ohne Zeitzone")
+    return value.isoformat(timespec="seconds")
 
 
 def _parse_retry_after(headers: Any) -> int | None:

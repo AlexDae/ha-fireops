@@ -21,8 +21,11 @@ Anfragen raus.
 
 | Datei | Inhalt |
 |---|---|
-| `tests/test_config_flow.py` | Einrichtung erfolgreich, alle Fehlermeldungen (401, 403, gesperrt, 422, 429, 500), doppelter Token, erneute Anmeldung, Optionen |
-| `tests/test_init.py` | Entitäten ohne/mit Einsatz, Auswahl des neuesten Einsatzes, Fallback der Bezeichnung, keine Anruferdaten in Attributen, Wiederholung bei Serverfehler, Reauth bei 401, Wechsel zwischen Einsatz / Rate Limit / kein Einsatz, Entladen |
+| `tests/test_config_flow.py` | Einrichtung mit/ohne User-API-Token, alle Fehlermeldungen je Token, Rate Limit, doppelter Token, Reauth fragt nur den abgelehnten Token ab, Neu konfigurieren (User-Token hinzufügen/entfernen), Optionen |
+| `tests/test_operations.py` | Gerät „Aktiver Einsatz“: kein/ein/drei Einsätze, Platz-Reihenfolge, Ort ohne Adresse, Bezeichnungs-Fallback, altes Gerät entfernt, Serverfehler beim Start, `Retry-After` wird eingehalten, Entladen |
+| `tests/test_units.py` | Ein Gerät je Einheit, Status/Zeit/Position, Florianstation, neue Einheiten, verschwundene Einheiten, unbekannter Code, fehlendes `unit:read` stoppt die Abfrage, 429 beim Start blockiert nichts |
+| `tests/test_absence.py` | Zustände, „Abwesend bis“ setzen (POST-Inhalt), Aktion mit Beginn/Ende, 422-Meldung der API, Beenden per Button und Aktion, Aktion ohne User-Token, 401 beim Schreiben startet Reauth ohne Wiederholung |
+| `tests/test_no_endless_retry.py` | **Nachweis:** abgelehnter Token beim Start, im Betrieb und nur beim User-Token – über einen simulierten Tag keine weiteren automatischen Anfragen |
 
 ## Code-Stil
 

@@ -3,6 +3,25 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.2.0] – 2026-12-17
+
+### Neu
+
+- **Gerät „Aktiver Einsatz“** mit zwei festen Plätzen für gleichzeitige Einsätze: je Platz Einsatzart (mit allen Details als Attribute), Ort, Alarmstufe und Alarmierungszeit; dazu „Anzahl“ mit allen Einsätzen im Attribut `operations`
+- **Ein Gerät je Fahrzeug/Einheit** aus `GET /operations/units`: Status, letzte Statusänderung, Position (device_tracker), bei Florianstationen „besetzt“. Neue Einheiten erscheinen automatisch
+- **User API / Abwesenheit** mit eigenem, optionalem Token (`absence:manage`): Status, Zeiten, „Abwesend bis“ zum Setzen, Button „Abwesenheit beenden“, Aktionen `fireops.set_absence` und `fireops.end_absence`
+- Einrichtung in zwei Schritten (Operations-Token, dann optional User-API-Token)
+- „Neu konfigurieren“: Tokens tauschen, User-API-Token nachtragen oder entfernen
+- Reauth erkennt, welcher Token abgelehnt wurde, und fragt nur diesen ab
+
+### Geändert
+
+- **Kein endloses Wiederholen bei „Unauthenticated“:** Nach einer Ablehnung stoppt die automatische Abfrage mit diesem Token vollständig, bis ein neuer eingetragen ist
+- Bei HTTP 429 wird die nächste Abfrage erst nach `Retry-After` gestellt
+- Fehlt nur `unit:read`, werden Fahrzeuge einmalig übersprungen statt ständig abgefragt
+- Gerät „FireOPS“ aus 0.1.x wird entfernt; die Entitäten hängen jetzt an „Aktiver Einsatz“. Ihre Entitäts-IDs bleiben bei bestehenden Installationen gleich, neue Installationen bekommen kürzere IDs (`binary_sensor.aktiver_einsatz` …)
+- Mindestversion Home Assistant 2026.2
+
 ## [0.1.1] – 2026-12-17
 
 ### Geändert

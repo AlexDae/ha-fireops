@@ -1,0 +1,23 @@
+set_absence:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: fireops
+    ends_at:
+      required: true
+      selector:
+        datetime:
+    starts_at:
+      required: false
+      selector:
+        datetime:
+
+end_absence:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: fireops

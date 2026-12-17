@@ -209,3 +209,66 @@ muss vom Besitzer selbst in den Repository-Einstellungen erfolgen.
   und Logo den Inhabern gehören.
 - Version 0.1.1, CHANGELOG ergänzt. Tests angepasst: 18/18 bestanden,
   ruff grün.
+
+## 2026-12-17 23:00 – Version 0.2.0: Geräte, Fahrzeuge, User API
+
+**Auftrag:**
+1. Geräte besser benennen: ein Gerät „Aktiver Einsatz“; zwei gleichzeitige
+   Einsätze müssen möglich sein.
+2. Fahrzeuge aus der Units API als eigene Geräte.
+3. User API einbauen; bei der Einrichtung muss nach einem User-API-Key
+   gefragt werden.
+4. Bei „Unauthenticated“ darf nicht endlos weiter probiert werden.
+
+**Vorab geprüft:** Home Assistant des Besitzers läuft mit Version
+**2026.12.2** (über HA-MCP, nur lesend). Die Testumgebung nutzt 2026.2.3.
+Mindestversion daher auf 2026.2.0 angehoben (gebraucht wird u. a.
+`UpdateFailed(retry_after=…)`).
+
+**Entscheidungen:**
+
+| Entscheidung | Warum |
+|---|---|
+| „Aktiver Einsatz“ mit 2 festen Plätzen statt ein Gerät je Einsatz | Entitäts-IDs bleiben stabil, Automationen greifen immer; je Einsatz ein neues Gerät würde die Registry füllen und IDs ständig ändern |
+| Platz 1 = zuletzt alarmiert, Platz 2 = davor; alle im Attribut `operations` | Der neue Einsatz ist der relevanteste; nichts geht verloren, auch bei 3+ |
+| je Platz: Art, Ort, Alarmstufe, Alarmierung | häufig gebrauchte Felder als eigene Entitäten fürs Dashboard; Rest in Attributen |
+| Gerätename über `translation_key` | Deutsch/Englisch je nach HA-Sprache |
+| unique_ids `operation_active`, `active_operations`, `current_operation` (→ Platz 1) behalten | bestehende Installationen behalten ihre Entitäts-IDs; altes Gerät „FireOPS“ wird entfernt |
+| Ein Gerät je Einheit, Kennung `unid` | Fahrzeuge sind dauerhafte Dinge; `unid` ist die stabile ELS-Kennung |
+| Fahrzeug: Status (Code), letzte Änderung, Position, ggf. Florianstation | Status als Code ist für Automationen robust (Spec nennt nicht alle Codes, daher kein Enum); Klartext im Attribut |
+| Fahrzeuge alle 65 s | API-Limit 1/Minute; 5 s Puffer gegen 429 |
+| Fehlt nur `unit:read`: Fahrzeuge einmal überspringen, kein Reauth | Der Token taugt weiter für Einsätze; ständiges 403 wäre sinnlos |
+| User-API-Token als **Schritt 2**, leer lassen erlaubt | Wird immer abgefragt (Auftrag), aber nicht jeder braucht die Abwesenheit |
+| Zwei getrennte Tokens | Operations-Daten idealerweise von eigenem Account (Rate Limit), Abwesenheit gehört zum persönlichen Account |
+| Abwesenheit: Binärsensor, 4 Zeit-Sensoren, „Abwesend bis“, Button, 2 Aktionen | Anzeigen, schnell setzen (Datum/Uhrzeit), schnell beenden (Button), voll steuerbar aus Automationen (Aktionen mit Beginn) |
+| Schreibende Anfragen nie automatisch wiederholen | Eine Abwesenheit soll nicht doppelt gesetzt werden; Fehler wird dem Benutzer gezeigt |
+| 422 beim Setzen → Meldung der API anzeigen | Die API prüft Zeiträume selbst (Vergangenheit, > 1 Monat, Start nach Ende) |
+| Reauth prüft jeden Token einmal und fragt nur abgelehnte ab | HA sagt nicht, welcher Coordinator den Fehler auslöste |
+| „Neu konfigurieren“ | User-API-Token nachtragen/entfernen ohne Neueinrichtung |
+
+**„Nicht endlos probieren“ – Umsetzung:**
+- Client: 401/403 werden nie wiederholt; 429 höchstens einmal und nur bei
+  GET mit `Retry-After` ≤ 10 s.
+- Coordinator: Bei Anmeldefehler `update_interval = None` + 
+  `ConfigEntryAuthFailed`. Grund für das Abschalten des Intervalls: HA plant
+  nach einer Auth-Ablehnung zwar keine Abfrage mehr ein, tut es aber wieder,
+  sobald sich danach eine Entität als Zuhörer anmeldet (z. B. beim Laden der
+  Plattformen). Im HA-Quelltext (`update_coordinator.py`) nachgesehen.
+- Start mit abgelehntem Operations-Token: Eintrag bleibt „Einrichtung
+  fehlgeschlagen“, HA wiederholt das bei Auth-Fehlern nicht.
+- Bei 429 übernimmt der Coordinator `Retry-After` als Abstand zur nächsten
+  Abfrage.
+
+**Tests:** 39 Tests, alle bestanden. Neu u. a. `tests/test_no_endless_retry.py`:
+ein simulierter Tag (in 10-Minuten-Schritten, 144 fällige Abfragen je Coordinator) mit abgelehntem Token ergibt je
+Endpunkt höchstens eine abgelehnte Anfrage plus die einmalige Prüfung im
+Reauth-Dialog. Bei abgelehntem User-Token laufen die Einsätze weiter.
+
+Beim ersten Lauf zwei Fehler, beide in den Tests selbst: eine
+Fixture-Hilfsfunktion übergab ein Feld doppelt, und ein Test spulte die Zeit
+nicht weit genug für das simulierte `Retry-After` vor.
+
+**Dokumentation:** README (Geräte, Tokens, Einrichtung, Intervalle,
+Verhalten bei abgelehntem Token, Aktionen, Datenschutz), ARCHITEKTUR
+(Geräte, Fehlerbehandlung, „nicht endlos“, Reauth), ENTWICKLUNG
+(Testübersicht), CHANGELOG 0.2.0.

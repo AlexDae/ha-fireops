@@ -2,38 +2,66 @@
   "config": {
     "step": {
       "user": {
-        "title": "FireOPS verbinden",
-        "description": "Lege unter {token_url} einen persönlichen API-Token mit der Permission `operation:read` an und füge ihn hier ein.",
+        "title": "FireOPS verbinden – Operations API",
+        "description": "Schritt 1 von 2. Lege unter {token_url} einen persönlichen API-Token mit der Permission `operation:read` an (zusätzlich `unit:read`, damit auch die Fahrzeuge angezeigt werden) und füge ihn hier ein.",
         "data": {
-          "api_token": "API-Token"
+          "api_token": "Operations-API-Token"
         },
         "data_description": {
-          "api_token": "Persönlicher API-Token. Es wird nur die Permission operation:read benötigt."
+          "api_token": "Für aktive Einsätze und Fahrzeuge."
+        }
+      },
+      "user_api": {
+        "title": "User API (Abwesenheit)",
+        "description": "Schritt 2 von 2, optional. Mit einem Token mit der Permission `absence:manage` kannst du deine eigene Abwesenheit sehen und setzen. Leer lassen zum Überspringen; nachtragen geht später über „Neu konfigurieren“.",
+        "data": {
+          "user_api_token": "User-API-Token"
+        },
+        "data_description": {
+          "user_api_token": "Persönlicher Token des Benutzers, dessen Abwesenheit verwaltet werden soll."
         }
       },
       "reauth_confirm": {
-        "title": "FireOPS-API-Token erneuern",
-        "description": "Der gespeicherte Token ist nicht mehr gültig oder hat die Permission `operation:read` nicht. Lege unter {token_url} einen neuen Token an und füge ihn hier ein.",
+        "title": "FireOPS-Token erneuern",
+        "description": "FireOPS hat einen gespeicherten Token abgelehnt. Bis ein neuer Token eingetragen ist, werden mit ihm keine Anfragen mehr gestellt. Lege unter {token_url} einen neuen Token an und füge ihn hier ein.",
         "data": {
-          "api_token": "API-Token"
+          "api_token": "Operations-API-Token",
+          "user_api_token": "User-API-Token"
         },
         "data_description": {
-          "api_token": "Neuer persönlicher API-Token mit der Permission operation:read."
+          "api_token": "Permission operation:read (und unit:read für Fahrzeuge).",
+          "user_api_token": "Permission absence:manage."
+        }
+      },
+      "reconfigure": {
+        "title": "FireOPS-Tokens ändern",
+        "description": "Ein leeres Feld behält den gespeicherten Token. Tokens werden unter {token_url} angelegt.",
+        "data": {
+          "api_token": "Operations-API-Token",
+          "user_api_token": "User-API-Token",
+          "remove_user_api_token": "User-API-Token entfernen (keine Abwesenheit)"
+        },
+        "data_description": {
+          "api_token": "Permission operation:read (und unit:read für Fahrzeuge).",
+          "user_api_token": "Permission absence:manage."
         }
       }
     },
     "error": {
       "invalid_auth": "Der Token ist ungültig.",
       "missing_permission": "Dem Token fehlt die Permission operation:read.",
+      "missing_permission_absence": "Dem Token fehlt die Permission absence:manage.",
       "account_blocked": "Das FireOPS-Benutzerkonto ist gesperrt. Bitte wende dich an den Administrator.",
       "no_firedepartment": "Dem aktuellen Team des Benutzers ist keine Feuerwehr zugeordnet.",
       "rate_limited": "Zu viele Anfragen. Bitte ein paar Sekunden warten und erneut versuchen.",
       "cannot_connect": "Keine Verbindung zu FireOPS möglich.",
+      "token_required": "Bitte einen neuen Token eingeben.",
       "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll."
     },
     "abort": {
       "already_configured": "Dieser Token ist bereits eingerichtet.",
-      "reauth_successful": "Der Token wurde aktualisiert."
+      "reauth_successful": "Der Token wurde aktualisiert.",
+      "reconfigure_successful": "Die Tokens wurden aktualisiert."
     }
   },
   "options": {
@@ -41,26 +69,132 @@
       "init": {
         "title": "FireOPS-Optionen",
         "data": {
-          "scan_interval": "Abfrage-Intervall"
+          "scan_interval": "Abfrage-Intervall für aktive Einsätze"
         },
         "data_description": {
-          "scan_interval": "Wie oft die aktiven Einsätze abgefragt werden. Die API erlaubt höchstens eine Anfrage alle 5 Sekunden pro Benutzer-Account."
+          "scan_interval": "Die API erlaubt höchstens eine Anfrage alle 5 Sekunden pro Benutzer-Account. Fahrzeuge werden alle 65 Sekunden abgefragt (API-Limit: einmal pro Minute)."
         }
       }
     }
   },
+  "device": {
+    "active_operation": {
+      "name": "Aktiver Einsatz"
+    },
+    "absence": {
+      "name": "Abwesenheit"
+    }
+  },
   "entity": {
     "binary_sensor": {
-      "operation_active": {
-        "name": "Einsatz aktiv"
+      "florianstation": {
+        "name": "Florianstation besetzt"
+      }
+    },
+    "button": {
+      "end_absence": {
+        "name": "Abwesenheit beenden"
+      }
+    },
+    "datetime": {
+      "absent_until": {
+        "name": "Abwesend bis"
+      }
+    },
+    "device_tracker": {
+      "position": {
+        "name": "Position"
       }
     },
     "sensor": {
-      "current_operation": {
-        "name": "Aktueller Einsatz"
+      "operation_count": {
+        "name": "Anzahl"
       },
-      "active_operations": {
-        "name": "Aktive Einsätze"
+      "operation": {
+        "name": "Einsatz {slot}"
+      },
+      "operation_location": {
+        "name": "Einsatz {slot} Ort"
+      },
+      "operation_alarm_level": {
+        "name": "Einsatz {slot} Alarmstufe"
+      },
+      "operation_dispatched": {
+        "name": "Einsatz {slot} Alarmierung"
+      },
+      "unit_status": {
+        "name": "Status"
+      },
+      "unit_last_status": {
+        "name": "Letzte Statusänderung"
+      },
+      "absence_starts_at": {
+        "name": "Beginn"
+      },
+      "absence_ends_at": {
+        "name": "Ende"
+      },
+      "absence_upcoming_starts_at": {
+        "name": "Geplant ab"
+      },
+      "absence_upcoming_ends_at": {
+        "name": "Geplant bis"
+      }
+    }
+  },
+  "exceptions": {
+    "absence_auth_failed": {
+      "message": "FireOPS hat den User-API-Token abgelehnt. Bitte unter Einstellungen → Geräte & Dienste erneuern."
+    },
+    "account_blocked": {
+      "message": "Das FireOPS-Benutzerkonto ist gesperrt."
+    },
+    "absence_rejected": {
+      "message": "FireOPS hat die Abwesenheit abgelehnt: {message}"
+    },
+    "rate_limited": {
+      "message": "Zu viele Anfragen an FireOPS. Bitte in {seconds} Sekunden erneut versuchen."
+    },
+    "cannot_connect": {
+      "message": "FireOPS nicht erreichbar: {message}"
+    },
+    "entry_not_found": {
+      "message": "FireOPS-Eintrag nicht gefunden."
+    },
+    "entry_not_loaded": {
+      "message": "Der FireOPS-Eintrag ist nicht geladen."
+    },
+    "no_user_api_token": {
+      "message": "Für diesen Eintrag ist kein User-API-Token eingetragen. Nachtragen unter „Neu konfigurieren“."
+    }
+  },
+  "services": {
+    "set_absence": {
+      "name": "Abwesenheit setzen",
+      "description": "Setzt deine FireOPS-Abwesenheit. Laute Benachrichtigungen werden unterdrückt und Einsätze automatisch abgelehnt. Ersetzt jede noch offene Abwesenheit.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS-Eintrag",
+          "description": "Eintrag mit User-API-Token."
+        },
+        "ends_at": {
+          "name": "Ende",
+          "description": "Ende der Abwesenheit, höchstens einen Monat in der Zukunft."
+        },
+        "starts_at": {
+          "name": "Beginn",
+          "description": "Optional. Ohne Angabe beginnt die Abwesenheit sofort."
+        }
+      }
+    },
+    "end_absence": {
+      "name": "Abwesenheit beenden",
+      "description": "Beendet alle offenen Abwesenheiten sofort.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS-Eintrag",
+          "description": "Eintrag mit User-API-Token."
+        }
       }
     }
   }

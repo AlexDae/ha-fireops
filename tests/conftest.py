@@ -10,10 +10,27 @@ from homeassistant.const import CONF_API_TOKEN
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.fireops.const import DEFAULT_BASE_URL, DOMAIN
+from custom_components.fireops.const import (
+    CONF_USER_API_TOKEN,
+    DEFAULT_BASE_URL,
+    DOMAIN,
+)
 
 ACTIVE_URL = f"{DEFAULT_BASE_URL}/operations/active"
+UNITS_URL = f"{DEFAULT_BASE_URL}/operations/units"
+ABSENCE_URL = f"{DEFAULT_BASE_URL}/user/absence"
+
+# Platzhalter – NIE echte Tokens verwenden (siehe CLAUDE.md).
 TOKEN = "1|testtoken"
+USER_TOKEN = "2|testusertoken"
+
+NO_ABSENCE: dict[str, Any] = {
+    "is_absent": False,
+    "starts_at": None,
+    "ends_at": None,
+    "upcoming_starts_at": None,
+    "upcoming_ends_at": None,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -30,13 +47,63 @@ def no_sleep() -> Generator[AsyncMock]:
 
 @pytest.fixture
 def mock_entry() -> MockConfigEntry:
-    """Ein eingerichteter FireOPS-Eintrag."""
+    """Ein eingerichteter FireOPS-Eintrag ohne User-API-Token."""
     return MockConfigEntry(
         domain=DOMAIN,
         title="FireOPS (unofficial)",
         data={CONF_API_TOKEN: TOKEN},
         unique_id="abc",
     )
+
+
+@pytest.fixture
+def mock_entry_user() -> MockConfigEntry:
+    """Ein eingerichteter FireOPS-Eintrag mit User-API-Token."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="FireOPS (unofficial)",
+        data={CONF_API_TOKEN: TOKEN, CONF_USER_API_TOKEN: USER_TOKEN},
+        unique_id="abcd",
+    )
+
+
+def unit(**overrides: Any) -> dict[str, Any]:
+    """Beispiel-Einheit nach Schema `OperationUnit` aus der OpenAPI-Spec."""
+    data: dict[str, Any] = {
+        "id": 145,
+        "unid": "4230401",
+        "unid_long": "TLF Baumgartenberg",
+        "eid": 0,
+        "num_1": None,
+        "callname": "TANK",
+        "unityp": "TLF-2",
+        "unit_status": "FW",
+        "lastStatusTimestamp": "2024-06-15T12:30:00+02:00",
+        "status_florianstation": "",
+        "latitude": 48.21516,
+        "longitude": 14.74387,
+        "s_name": "Baumgartenberg",
+        "act_tetragroup": "FW-PE-HAUPT",
+        "event_id": None,
+        "created_at": "2024-06-15T12:30:00+02:00",
+        "updated_at": "2024-06-15T12:30:00+02:00",
+    }
+    data.update(overrides)
+    return data
+
+
+def florian_station(**overrides: Any) -> dict[str, Any]:
+    """Die Florianstation als Einheit (Typ FEUERW)."""
+    data: dict[str, Any] = {
+        "id": 144,
+        "unid": "4230400",
+        "unid_long": "Florian Baumgartenberg",
+        "callname": None,
+        "unityp": "FEUERW",
+        "status_florianstation": "0",
+    }
+    data.update(overrides)
+    return unit(**data)
 
 
 def operation(**overrides: Any) -> dict[str, Any]:
