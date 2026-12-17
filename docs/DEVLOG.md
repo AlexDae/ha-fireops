@@ -112,3 +112,12 @@ README, Variante A).
   noch auf einen Platzhalter (`fireops-ha/ha-fireops`) und werden auf die
   echte Repository-URL geändert, sobald sie feststeht.
 - Übergeben als ZIP: komplettes Repository inklusive Git-Historie.
+
+## 2026-12-17 22:28 – GitHub-Repository
+
+- Privates Repository `AlexDae/ha-fireops` wurde vom Benutzer angelegt
+  (aus der Arbeitsumgebung war das Anlegen nicht erlaubt).
+- `manifest.json`: `documentation` und `issue_tracker` auf
+  `https://github.com/AlexDae/ha-fireops` gesetzt, `codeowners` auf
+  `@AlexDae`.
+- Bestehende lokale Historie als Remote `origin` verbunden und `main` gepusht.
