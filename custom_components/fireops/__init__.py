@@ -181,8 +181,14 @@ def _async_remove_legacy(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None
         if entity_id := entities.async_get_entity_id(platform, DOMAIN, unique_id):
             entities.async_remove(entity_id)
 
+    # Geräte über den Eintrag suchen statt `async_get_device`: Letzteres ist
+    # seit HA 2026.10 veraltet (Kennungen sind nicht mehr eintragsübergreifend
+    # eindeutig) und fällt mit 2027.8 weg; die Nachfolger gibt es in 2026.2
+    # noch nicht.
     devices = dr.async_get(hass)
-    for suffix in LEGACY_DEVICE_SUFFIXES:
-        identifier = (DOMAIN, f"{entry.entry_id}{suffix}")
-        if device := devices.async_get_device(identifiers={identifier}):
+    legacy = {
+        (DOMAIN, f"{entry.entry_id}{suffix}") for suffix in LEGACY_DEVICE_SUFFIXES
+    }
+    for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        if device.identifiers & legacy:
             devices.async_remove_device(device.id)

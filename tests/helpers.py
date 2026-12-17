@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -33,3 +34,17 @@ async def tick(
 def calls(aioclient_mock: AiohttpClientMocker, url: str, method: str = "GET") -> list:
     """Alle Anfragen an `url` mit `method`."""
     return [c for c in aioclient_mock.mock_calls if c[0] == method and str(c[1]) == url]
+
+
+def device_by_identifier(
+    hass: HomeAssistant, entry: MockConfigEntry, identifier: tuple[str, str]
+) -> dr.DeviceEntry | None:
+    """Gerät eines Eintrags anhand einer Kennung finden.
+
+    Ersatz für `async_get_device`, das seit HA 2026.10 veraltet ist.
+    """
+    registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        if identifier in device.identifiers:
+            return device
+    return None

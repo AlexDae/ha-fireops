@@ -43,6 +43,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | [07.05.2026](https://developers.home-assistant.io/blog/2026/05/07/config-entry-listener-together-with-reloading-methods) | Eigener Update-Listener **plus** Reload-Methoden im Config Flow (`async_update_reload_and_abort`) ab 2026.6 veraltet, **ab 2026.12 Fehler** | Betraf 0.1–0.3 (Reauth/Neu konfigurieren wären auf 2026.12 gescheitert). Seit 0.4.0 kein Listener mehr, Optionen über `OptionsFlowWithReload` |
 | [17.09.2026](https://developers.home-assistant.io/blog/2026/09/17/Use-config-entry-exc-in-migration) | `async_migrate_entry`: bei vorübergehenden Fehlern `ConfigEntryNotReady` werfen, bei Benutzer-Aktion Reparatur-Hinweis | Unsere Migration kann nicht fehlschlagen (reine Datenumstellung) |
 | 15.09.2026 | `DeviceEntry.config_entries` endgültig abgeschafft (ein Gerät = ein Eintrag) | nicht genutzt; alte Geräte werden mit `async_remove_device` gelöscht |
+| HA 2026.10 | `device_registry.async_get_device` veraltet (Kennungen nicht mehr eintragsübergreifend eindeutig), **fällt mit 2027.8 weg**; Nachfolger `async_get_device_by_identifier` u. a. | Gefunden durch den CI-Test mit aktuellem HA. Wir suchen Geräte jetzt über `async_entries_for_config_entry` – funktioniert in 2026.2 und neuer |
 | 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
 | 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
 

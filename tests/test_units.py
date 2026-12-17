@@ -6,7 +6,6 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
@@ -24,7 +23,7 @@ from .conftest import (
     mock_api,
     operation,
 )
-from .helpers import calls, setup_entry, tick
+from .helpers import calls, device_by_identifier, setup_entry, tick
 
 
 def issues(hass: HomeAssistant) -> set[str]:
@@ -43,8 +42,8 @@ async def test_units_from_export(
     )
     await setup_entry(hass, mock_entry)
 
-    device = dr.async_get(hass).async_get_device(
-        identifiers={(DOMAIN, f"{mock_entry.entry_id}_unit_4230401")}
+    device = device_by_identifier(
+        hass, mock_entry, (DOMAIN, f"{mock_entry.entry_id}_unit_4230401")
     )
     assert device.name == "TANK"
     assert device.model == "TLF-2"
@@ -179,13 +178,12 @@ async def test_new_and_vanished_units(
 
     # Verschwundenes Fahrzeug darf gelöscht werden, vorhandenes nicht.
     assert await async_setup_component(hass, "config", {})
-    devices = dr.async_get(hass)
     eid = mock_entry.entry_id
     from custom_components.fireops import async_remove_config_entry_device
 
-    tank = devices.async_get_device(identifiers={(DOMAIN, f"{eid}_unit_4230401")})
-    kdof = devices.async_get_device(identifiers={(DOMAIN, f"{eid}_unit_4230402")})
-    current = devices.async_get_device(identifiers={(DOMAIN, f"{eid}_current")})
+    tank = device_by_identifier(hass, mock_entry, (DOMAIN, f"{eid}_unit_4230401"))
+    kdof = device_by_identifier(hass, mock_entry, (DOMAIN, f"{eid}_unit_4230402"))
+    current = device_by_identifier(hass, mock_entry, (DOMAIN, f"{eid}_current"))
     assert await async_remove_config_entry_device(hass, mock_entry, tank) is True
     assert await async_remove_config_entry_device(hass, mock_entry, kdof) is False
     assert await async_remove_config_entry_device(hass, mock_entry, current) is False

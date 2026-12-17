@@ -405,3 +405,21 @@ API-Zweige fiel auf, dass `response.reason` beim Test-Mock fehlt – jetzt
 
 **Bekannte Grenze:** Die Zuordnung Operations ↔ ÖÖLFV ist nur mit
 Beispieldaten aus der Spec getestet. Echte Daten lagen nicht vor.
+
+## 2026-12-18 00:25 – Test gegen aktuelles Home Assistant schlägt an
+
+- Erster CI-Lauf von 0.4.0: hassfest, secrets und Tests mit Python 3.13
+  (HA 2026.2) grün; **Tests mit Python 3.14 (HA 2026.10.4) rot**.
+- Ursache: `device_registry.async_get_device` ist seit HA 2026.10 veraltet
+  (Gerätekennungen sind nicht mehr eintragsübergreifend eindeutig) und
+  funktioniert ab **2027.8** nicht mehr. Die Integration nutzte es beim
+  Aufräumen alter Geräte, die Tests beim Prüfen von Geräten.
+- Die Nachfolger (`async_get_device_by_identifier` …) gibt es in HA 2026.2
+  noch nicht. Lösung, die in beiden Versionen funktioniert: Geräte über
+  `dr.async_entries_for_config_entry(...)` suchen und die Kennung
+  vergleichen. In den Tests eine Hilfsfunktion `device_by_identifier`.
+- Damit hat sich die neue CI-Prüfung gegen aktuelles HA sofort bezahlt
+  gemacht. Eintrag in `docs/HA-BEST-PRACTICES.md` ergänzt.
+- Außerdem: Die gewonnenen Informationen (Projekt, API-Eigenheiten,
+  Entscheidungen, Best Practices, Arbeitsregeln, Umgebung) auf Wunsch des
+  Besitzers im AI-Memory gespeichert – ohne Tokens.
