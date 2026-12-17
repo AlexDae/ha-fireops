@@ -317,3 +317,37 @@ eingestellter Dauer (Inhalt des POST geprüft), Schalter aus, beide
 Schutzregeln, Entfernen der alten Entitäten, Optionen mit/ohne User-Token.
 Ein erster Testentwurf richtete zwei Einträge nacheinander ein und bekam
 dadurch Entitäts-IDs mit `_2`; in zwei getrennte Tests aufgeteilt.
+
+## 2026-12-17 23:40 – Home-Assistant-Best-Practices recherchiert
+
+**Auftrag:** Für die Zukunft die Home-Assistant-Best-Practices heraussuchen.
+
+**Quellen gelesen:**
+- Integration Quality Scale (Übersicht und Regelliste) auf
+  developers.home-assistant.io
+- Skill „ha-integration-knowledge“ aus dem Repository home-assistant/core
+  (Regeln, die das Core-Team KI-Assistenten mitgibt)
+- Skill „home-assistant-best-practices“ des HA-MCP-Servers (für
+  Automationen, Helfer, Dashboards)
+
+**Ergebnis:**
+- `docs/HA-BEST-PRACTICES.md`: Quellen, allgemeine Regeln, alle Regeln der
+  Quality Scale mit Stand dieser Integration, priorisierte offene Punkte.
+- `docs/quality_scale.yaml`: derselbe Stand maschinenlesbar im Core-Format.
+- `CLAUDE.md`: Pflicht, vor jeder Änderung die Best Practices zu prüfen und
+  den Stand nachzuziehen.
+- Testabdeckung gemessen: gesamt 95 %, Config Flow 96 %, `api.py` und
+  `coordinator.py` je 89 %.
+
+**Stand 0.3.0:** Bronze bis auf vollständige Config-Flow-Testabdeckung
+erfüllt, Silber bis auf die Testabdeckung je Modul. Bei Gold fehlen u. a.
+Diagnose, Reparatur-Hinweise, Umgang mit verschwundenen Einheiten,
+Entity Categories. Eine Abweichung von den Core-Regeln: die Option
+„Abfrage-Intervall“ (Core: kein Intervall in Optionen).
+
+**Gleich umgesetzt (nur Doku):**
+- README: Abschnitt „Entfernen“ (Bronze-Regel `docs-removal-instructions`).
+- README: „Add-on“ → „App“ (in HA seit 2026.2 umbenannt, laut HA-MCP-Skill).
+
+Code wurde bewusst nicht geändert; die offenen Punkte stehen mit
+Reihenfolge in `docs/HA-BEST-PRACTICES.md`.

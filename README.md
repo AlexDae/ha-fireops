@@ -131,7 +131,7 @@ werden soll. Ein Token mit allen drei Permissions darf auch in beide Felder.
 
 1. Den Ordner `custom_components/fireops` aus diesem Repository nach
    `/config/custom_components/fireops` auf deinem Home Assistant kopieren,
-   z. B. mit dem Add-on **Samba share**, **Studio Code Server** oder per SSH.
+   z. B. mit der App **Samba share**, **Studio Code Server** oder per SSH.
    Danach muss es `/config/custom_components/fireops/manifest.json` geben.
 2. Home Assistant **neu starten**.
 
@@ -143,6 +143,15 @@ Repository privat ist, bitte Variante A verwenden. Ist es öffentlich:
 1. HACS → Menü (⋮) → **Benutzerdefinierte Repositories**
 2. URL dieses Repositories eintragen, Typ **Integration**
 3. „FireOPS (unofficial)“ installieren und Home Assistant neu starten
+
+## Entfernen
+
+1. **Einstellungen → Geräte & Dienste → FireOPS (unofficial) → ⋮ → Löschen.**
+   Damit verschwinden alle Geräte und Entitäten; die gespeicherten Tokens
+   werden aus Home Assistant gelöscht.
+2. Optional die Tokens in FireOPS unter **Profil → API Tokens** löschen.
+3. Bei manueller Installation den Ordner `/config/custom_components/fireops`
+   löschen und Home Assistant neu starten. Bei HACS dort „Entfernen“ wählen.
 
 ## Einrichtung
 
@@ -263,4 +272,5 @@ logger:
 - [Entwicklung und Tests](docs/ENTWICKLUNG.md): Tests lokal ausführen
 - [Entwicklungs-Log](docs/DEVLOG.md): was wann warum gemacht wurde
 - [Sicherheit](docs/SICHERHEIT.md): warum hier nie Tokens oder Passwörter stehen und wie das erzwungen wird
+- [Home-Assistant-Best-Practices](docs/HA-BEST-PRACTICES.md): Regeln, Quellen und Stand der Integration
 - [Changelog](CHANGELOG.md)

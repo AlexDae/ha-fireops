@@ -25,6 +25,17 @@ Das gilt besonders für die FireOPS-API-Tokens des Besitzers (Format
   kompromittiert und muss beim Anbieter widerrufen werden (Löschen aus der
   Historie allein reicht nicht). Ablauf: `docs/SICHERHEIT.md`.
 
+## Home-Assistant-Best-Practices
+
+Vor jeder Änderung an der Integration `docs/HA-BEST-PRACTICES.md` lesen
+und die dort verlinkten aktuellen Quellen prüfen (Quality Scale, Core-Skill,
+Entwickler-Blog auf Breaking Changes). Neue Funktionen müssen den Regeln
+entsprechen; bewusste Abweichungen dort begründen. Nach jeder Änderung den
+Stand in `docs/HA-BEST-PRACTICES.md` und `docs/quality_scale.yaml`
+aktualisieren. Für Automationen, Helfer und Dashboards (auch Beispiele in der
+Doku) gilt zusätzlich der Skill „home-assistant-best-practices“ des
+HA-MCP-Servers.
+
 ## Sonstiges
 
 - Jede Änderung mit Begründung in `docs/DEVLOG.md` festhalten.
