@@ -272,3 +272,7 @@ nicht weit genug für das simulierte `Retry-After` vor.
 Verhalten bei abgelehntem Token, Aktionen, Datenschutz), ARCHITEKTUR
 (Geräte, Fehlerbehandlung, „nicht endlos“, Reauth), ENTWICKLUNG
 (Testübersicht), CHANGELOG 0.2.0.
+
+**GitHub:** Push von 0.2.0, Workflow komplett grün (secrets, hassfest, tests).
+hassfest akzeptiert damit Geräte-Übersetzungen, Aktionen (`services.yaml`)
+und die neuen Plattformen.
