@@ -1,4 +1,5 @@
 # Prüft bei jedem Push und Pull Request:
+# - secrets: Suche nach Passwörtern, API-Keys und Tokens (gesamte Historie)
 # - hassfest: offizielle Home-Assistant-Prüfung von manifest.json, Übersetzungen usw.
 # - ruff: Code-Stil
 # - pytest: Tests gegen eine echte Home-Assistant-Installation
@@ -9,7 +10,28 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gesamte Historie, nicht nur der letzte Commit
+      # Zwei unabhängige Scanner: gitleaks über alle Commits ...
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+      # ... und dieselben Prüfungen wie lokal vor jedem Commit.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pre-commit
+      - run: pre-commit run --all-files --show-diff-on-failure
+
   hassfest:
     runs-on: ubuntu-latest
     steps:

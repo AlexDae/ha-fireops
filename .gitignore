@@ -7,3 +7,26 @@ venv/
 .coverage
 htmlcov/
 .DS_Store
+
+# ------------------------------------------------------------------
+# Geheimnisse – dürfen NIE ins Repository (siehe docs/SICHERHEIT.md)
+# ------------------------------------------------------------------
+# Home-Assistant-Dateien mit Zugangsdaten
+secrets.yaml
+.storage/
+# Umgebungsvariablen und lokale Konfiguration
+.env
+.env.*
+*.local
+local_*.json
+# Schlüssel und Zertifikate
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+# Token-Dateien
+*.token
+token.txt
+tokens.txt

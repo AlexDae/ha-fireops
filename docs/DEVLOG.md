@@ -127,3 +127,47 @@ README, Variante A).
 - GitHub-Workflow „Validate“ auf dem Push-Stand: **hassfest bestanden,
   ruff + Tests bestanden**. Damit ist auch die offizielle Home-Assistant-
   Prüfung von `manifest.json` und Übersetzungen grün.
+
+## 2026-12-17 22:35 – Schutz vor Geheimnissen im Code
+
+**Auftrag:** Sicherstellen, dass nie Passwörter, Keys oder API-Tokens des
+Besitzers in diesem Code auftauchen.
+
+**1. Bestandsaufnahme:** Jede Dateiversion aus der gesamten Git-Historie
+(32 Blobs) mit detect-secrets 1.5.0 gescannt, zusätzlich die komplette
+Historie (`git log -p --all`) nach Token-, Bearer-, Passwort- und
+GitHub-Key-Mustern durchsucht. **Ergebnis: 0 Funde.** Der einzige Token in
+den Tests ist der Platzhalter `1|testtoken`.
+
+**2. Schutzschichten eingebaut:**
+
+| Datei | Zweck |
+|---|---|
+| `.gitignore` | ignoriert `secrets.yaml`, `.storage/`, `.env*`, `*.key`, `*.pem`, `*.token` u. a. |
+| `.pre-commit-config.yaml` | Hooks vor jedem Commit: detect-secrets, FireOPS-Token-Muster (`<zahl>|<40 Zeichen>`), fest eingetragener Bearer-Header, verbotene Dateinamen, ruff |
+| `.secrets.baseline` | leere Ausgangsliste von detect-secrets (keine erlaubten Ausnahmen) |
+| `.gitleaks.toml` | gitleaks-Standardregeln plus FireOPS-Token und Bearer-Header |
+| `.github/workflows/validate.yml` | neuer Job `secrets`: gitleaks über die gesamte Historie und alle pre-commit-Hooks |
+| `CLAUDE.md` | verbindliche Regeln für KI-Assistenten und Mitwirkende |
+| `docs/SICHERHEIT.md` | Erklärung der Schichten, Einrichtung, Vorgehen bei einem Leck, Grenzen |
+
+**Werkzeugwahl:** Der Versuch, das gitleaks-Programm direkt aus den
+GitHub-Releases in die Arbeitsumgebung zu laden, wurde von der
+Sicherheitsprüfung der Umgebung abgelehnt (fremdes Programm herunterladen
+und ausführen). Lokal wird daher detect-secrets aus PyPI verwendet;
+gitleaks läuft nur auf GitHub über die offizielle Action.
+
+**3. Nachweis:** Hooks in diesem Arbeitsklon aktiviert (`pre-commit install`)
+und fünf absichtlich erzeugte **Fake**-Geheimnisse (zufällig generiert, keine
+echten Zugangsdaten) zu committen versucht. Alle fünf wurden blockiert, nichts
+wurde committet:
+
+| Versuch | blockiert von |
+|---|---|
+| FireOPS-Token als Python-String | Keine FireOPS-API-Tokens |
+| `Authorization: Bearer …` | FireOPS-Token + Bearer-Header |
+| `secrets.yaml` (mit `git add -f` an `.gitignore` vorbei) | Keine Dateien mit Zugangsdaten |
+| `password = "…"` | detect-secrets |
+| AWS-Secret-Key | detect-secrets |
+
+`pre-commit run --all-files` auf dem aktuellen Stand: alles grün.

@@ -142,6 +142,14 @@ wechselt.
 - Der Token wird nur in der Home-Assistant-Konfiguration gespeichert und nur
   an `einsatz.bfk-perg.at` gesendet.
 
+## Sicherheit
+
+In diesem Repository stehen **nie** echte Tokens oder Passwörter. Dein Token
+wird nur im Einrichtungsdialog eingegeben und von Home Assistant gespeichert.
+Mehrere automatische Sperren (pre-commit-Hooks, Prüfung auf GitHub) verhindern,
+dass versehentlich etwas eingecheckt wird – Details in
+[docs/SICHERHEIT.md](docs/SICHERHEIT.md).
+
 ## Fehlersuche
 
 Ausführliches Logging aktivieren (Einstellungen → Geräte & Dienste → FireOPS →
@@ -158,4 +166,5 @@ logger:
 - [Architektur und Ablauf](docs/ARCHITEKTUR.md): wie die Integration intern funktioniert
 - [Entwicklung und Tests](docs/ENTWICKLUNG.md): Tests lokal ausführen
 - [Entwicklungs-Log](docs/DEVLOG.md): was wann warum gemacht wurde
+- [Sicherheit](docs/SICHERHEIT.md): warum hier nie Tokens oder Passwörter stehen und wie das erzwungen wird
 - [Changelog](CHANGELOG.md)

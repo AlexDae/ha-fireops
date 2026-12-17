@@ -1,0 +1,43 @@
+# Prüfungen vor jedem Commit. Einmalig aktivieren mit:
+#   pip install pre-commit && pre-commit install
+# Danach blockiert git commit, sobald ein Geheimnis gefunden wird.
+# Alle Hooks werden aus PyPI installiert oder laufen ohne Installation.
+repos:
+  - repo: local
+    hooks:
+      # 1) Allgemeiner Scanner für Passwörter, API-Keys, private Schlüssel usw.
+      - id: detect-secrets
+        name: Geheimnisse suchen (detect-secrets)
+        language: python
+        additional_dependencies: ["detect-secrets==1.5.0"]
+        entry: detect-secrets-hook
+        args: ["--baseline", ".secrets.baseline"]
+        exclude: '^\.secrets\.baseline$'
+
+      # 2) FireOPS-Tokens (Laravel Sanctum, Format "<id>|<40 Zeichen>").
+      #    Der allgemeine Scanner erkennt dieses Format nicht zuverlässig.
+      - id: no-fireops-token
+        name: Keine FireOPS-API-Tokens
+        language: pygrep
+        entry: '\b[0-9]+\|[A-Za-z0-9]{40}\b'
+
+      # 3) Ein Bearer-Header mit echtem Wert statt Variable.
+      - id: no-hardcoded-bearer
+        name: Kein fest eingetragener Bearer-Token
+        language: pygrep
+        entry: 'Bearer [A-Za-z0-9|._\-]{20,}'
+
+      # 4) Dateien, die typischerweise Zugangsdaten enthalten.
+      - id: no-secret-files
+        name: Keine Dateien mit Zugangsdaten
+        language: fail
+        entry: "Diese Datei darf nicht eingecheckt werden (Zugangsdaten). Siehe docs/SICHERHEIT.md"
+        files: '(^|/)(secrets\.yaml|\.env(\..*)?|.*\.(pem|key|p12|pfx|token)|id_rsa.*|id_ed25519.*)$'
+
+      # 5) Code-Stil
+      - id: ruff
+        name: ruff
+        language: python
+        additional_dependencies: ["ruff"]
+        entry: ruff check
+        types: [python]

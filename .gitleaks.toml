@@ -1,0 +1,17 @@
+# Konfiguration für gitleaks (läuft in GitHub Actions über die gesamte Historie).
+# Erweitert die Standardregeln um das Format der FireOPS-API-Tokens.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "fireops-sanctum-token"
+description = "FireOPS API-Token (Laravel Sanctum, <id>|<40 Zeichen>)"
+regex = '''\b[0-9]+\|[A-Za-z0-9]{40}\b'''
+keywords = ["|"]
+
+[[rules]]
+id = "hardcoded-bearer"
+description = "Fest eingetragener Bearer-Token"
+regex = '''Bearer [A-Za-z0-9|._\-]{20,}'''
+keywords = ["bearer"]
