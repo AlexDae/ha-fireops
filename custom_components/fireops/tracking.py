@@ -96,6 +96,10 @@ class RequestTracker:
         default_factory=lambda: {api: ApiStats() for api in ALL_APIS}
     )
     units: UnitsMemory = field(default_factory=UnitsMemory)
+    # Ergebnis der Prüfung von `unit:read` (None = noch nicht geprüft) und
+    # Zeitpunkt des letzten Versuchs – siehe UnitsCoordinator.
+    unit_read: bool | None = None
+    unit_read_checked: datetime | None = None
     _listeners: list[Callable[[], None]] = field(default_factory=list)
 
     # --- Mindestabstand ------------------------------------------------

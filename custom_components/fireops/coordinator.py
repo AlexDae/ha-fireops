@@ -56,6 +56,7 @@ from .const import (
     PERMISSION_UNIT_READ,
     RETRY_AFTER_MARGIN,
     STALE_DATA_LIMIT,
+    UNIT_READ_RECHECK,
 )
 from .models import OperationsData, parse_datetime, unit_key
 from .tracking import RequestTracker
@@ -357,15 +358,43 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
             option_interval(entry, CONF_UNITS_INTERVAL),
         )
         self.export_permitted = True
-        self.operations_permitted = True
-        # /operations/units hat schon einmal geantwortet (unit:read belegt).
-        self.operations_units_ok = False
+        # Ein früher (auch vor einem Neuladen) erkanntes Fehlen von unit:read gilt.
+        self.operations_permitted = tracker.unit_read is not False
         self.memory = tracker.units
 
     @property
     def permitted(self) -> bool:
         """Mindestens eine Quelle für Fahrzeuge ist erlaubt."""
         return self.export_permitted or self.operations_permitted
+
+    async def _async_check_unit_read(self) -> None:
+        """`unit:read` prüfen, obwohl die Fahrzeuge aus der ÖÖLFV kommen.
+
+        Nur für den Diagnose-Sensor „Berechtigung unit:read“ und als Wissen für
+        den Fall, dass `event:export` später wegfällt. Eine einzige Anfrage an
+        `/operations/units` (eigenes Limit, 1/Minute); klappt sie wegen Rate
+        Limit o. Ä. nicht, frühestens nach `UNIT_READ_RECHECK` erneut. Ist das
+        Ergebnis bekannt, wird nie wieder gefragt (bis zum HA-Neustart).
+        """
+        tracker = self.tracker
+        if tracker.unit_read is not None:
+            return
+        now = dt_util.utcnow()
+        if (
+            tracker.unit_read_checked is not None
+            and now - tracker.unit_read_checked < UNIT_READ_RECHECK
+        ):
+            return
+        tracker.unit_read_checked = now
+        try:
+            await self.client.async_get_units()
+        except FireOpsPermissionError:
+            tracker.unit_read = False
+            self.operations_permitted = False
+        except FireOpsError as err:
+            LOGGER.debug("Prüfung von unit:read nicht möglich: %s", err)
+        else:
+            tracker.unit_read = True
 
     def restore_from_memory(self) -> bool:
         """Fahrzeugdaten von vor dem Neuladen übernehmen (falls vorhanden)."""
@@ -396,9 +425,10 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         if units is None and self.operations_permitted:
             try:
                 units = await self.client.async_get_units()
-                self.operations_units_ok = True
+                self.tracker.unit_read = True
             except FireOpsPermissionError:
                 self.operations_permitted = False
+                self.tracker.unit_read = False
             except FireOpsRateLimitError as err:
                 return self._rate_limited(err)
             except FireOpsError as err:
@@ -412,6 +442,9 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
                 translation_key="missing_permission",
                 translation_placeholders={"permission": "unit:read / event:export"},
             )
+
+        if self.export_permitted:
+            await self._async_check_unit_read()
 
         result: dict[str, dict[str, Any]] = {}
         for unit in units:

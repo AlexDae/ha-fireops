@@ -3,6 +3,12 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.5.2] – 2026-12-18
+
+### Behoben
+
+- „Berechtigung unit:read“ blieb `unbekannt`, wenn die Fahrzeuge aus der ÖÖLFV-API kommen. Die Berechtigung wird jetzt einmal nebenbei geprüft (eine Anfrage an `/operations/units`, bei Fehlschlag neuer Versuch nach 10 Minuten)
+
 ## [0.5.1] – 2026-12-18
 
 ### Behoben

@@ -555,3 +555,22 @@ Token):
   Hinweis auf das Limit pro Account). README-Abschnitt entsprechend.
 - Tests angepasst und ergänzt (Anheben alter Werte, Neuanlegen ohne 429).
   104 Tests grün.
+
+## 2026-12-18 11:00 – 0.5.2: „Berechtigung unit:read“ wird geprüft
+
+**Meldung des Besitzers:** `binary_sensor.fireops_berechtigung_unit_read`
+bleibt `unbekannt`, obwohl der Token `unit:read` hat.
+
+**Ursache:** So gebaut – mit `event:export` kommen die Fahrzeuge aus der
+ÖÖLFV, `/operations/units` wurde nie gefragt, also war `unit:read`
+ungeprüft. Für den Besitzer nicht nachvollziehbar.
+
+**Änderung:**
+- `UnitsCoordinator._async_check_unit_read`: nach einer erfolgreichen
+  ÖÖLFV-Fahrzeugabfrage einmal `/operations/units` (eigenes Limit
+  1/Minute). Ergebnis im `RequestTracker` (je Token, bis HA-Neustart), daher
+  auch nach Neuladen keine weitere Anfrage. Fehlschlag (429 o. Ä.) →
+  frühestens nach 10 Minuten erneut. 403 → „aus“, kein Reparatur-Hinweis
+  (die Berechtigung wird nicht gebraucht), Fahrzeug-Ersatzweg gesperrt.
+- Tests: einmalige Prüfung auch über Neuladen, 403, 429 mit neuem Versuch.
+  106 Tests grün.

@@ -206,7 +206,7 @@ deaktiviert (siehe [Datenschutz und Datenbank](#datenschutz)).
 |---|---|
 | ● `binary_sensor.fireops_berechtigung_operation_read` | Pflicht, immer `an` |
 | ● `binary_sensor.fireops_berechtigung_event_export` | `unbekannt` bis zur ersten ÖÖLFV-Antwort |
-| ● `binary_sensor.fireops_berechtigung_unit_read` | `unbekannt`, solange die Fahrzeuge aus der ÖÖLFV-API kommen (dann wird `unit:read` nie gebraucht) |
+| ● `binary_sensor.fireops_berechtigung_unit_read` | Kommen die Fahrzeuge aus der ÖÖLFV-API, wird `unit:read` nach dem Start mit **einer** Anfrage geprüft; bis dahin `unbekannt`. Scheitert die Prüfung (z. B. Rate Limit), neuer Versuch nach 10 Minuten |
 | ● `binary_sensor.fireops_berechtigung_absence_manage` | |
 
 **Diagnose-Datei:** **Geräte & Dienste → FireOPS → ⋮ → Diagnose

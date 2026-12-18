@@ -37,7 +37,7 @@ async def test_units_from_export(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """ÖÖLFV liefert Fahrzeuge mit Position; Operations-Units wird nicht gefragt."""
+    """ÖÖLFV liefert Fahrzeuge mit Position; Operations-Units nur zur Prüfung."""
     mock_api(
         aioclient_mock,
         export_units=[export_unit(), florian_station(status_florianstation="1")],
@@ -59,7 +59,8 @@ async def test_units_from_export(
         ).state
         == STATE_ON
     )
-    assert calls(aioclient_mock, UNITS_URL) == []
+    # /operations/units nur einmal zur Prüfung von unit:read (Diagnose).
+    assert len(calls(aioclient_mock, UNITS_URL)) == 1
 
 
 async def test_unit_times_from_running_operation(

@@ -110,18 +110,71 @@ async def test_api_status_and_counters(
     )
 
 
-async def test_unit_read_unknown_when_vehicles_come_from_export(
+async def test_unit_read_checked_once_with_export(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Fahrzeuge aus der ÖÖLFV: unit:read wird genau einmal nebenbei geprüft."""
+    mock_api(aioclient_mock, export_units=[export_unit()])
+    await setup_entry(hass, mock_entry)
+    assert state(hass, "binary_sensor.fireops_berechtigung_unit_read") == STATE_ON
+    assert state(hass, "binary_sensor.fireops_berechtigung_event_export") == STATE_ON
+    assert len(calls(aioclient_mock, UNITS_URL)) == 1
+
+    await tick(hass, freezer, 63)
+    await tick(hass, freezer, 63)
+    # Ergebnis bekannt -> nie wieder gefragt, auch nicht nach Neuladen.
+    assert await hass.config_entries.async_reload(mock_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await tick(hass, freezer, 63)
+    assert len(calls(aioclient_mock, UNITS_URL)) == 1
+    assert state(hass, "binary_sensor.fireops_berechtigung_unit_read") == STATE_ON
+
+
+async def test_unit_read_missing_with_export(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Mit event:export wird unit:read nie gebraucht – also „unbekannt“."""
-    mock_api(aioclient_mock, export_units=[export_unit()])
+    """403 bei der Prüfung: „aus“, ohne Reparatur-Hinweis (wird nicht gebraucht)."""
+    mock_api(
+        aioclient_mock,
+        export_units=[export_unit()],
+        statuses={UNITS_URL: (403, FORBIDDEN)},
+    )
+    await setup_entry(hass, mock_entry)
+    assert state(hass, "binary_sensor.fireops_berechtigung_unit_read") == STATE_OFF
+    assert state(hass, "sensor.tank_status") == "FW"
+    assert not hass.data["issue_registry"].issues
+
+
+async def test_unit_read_check_retried_after_rate_limit(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """429 bei der Prüfung: unbekannt, neuer Versuch frühestens nach 10 Minuten."""
+    mock_api(
+        aioclient_mock, export_units=[export_unit()], statuses={UNITS_URL: TOO_MANY}
+    )
     await setup_entry(hass, mock_entry)
     assert state(hass, "binary_sensor.fireops_berechtigung_unit_read") == (
         STATE_UNKNOWN
     )
-    assert state(hass, "binary_sensor.fireops_berechtigung_event_export") == STATE_ON
+    assert state(hass, "sensor.tank_status") == "FW"
+    for _ in range(5):
+        await tick(hass, freezer, 63)
+    assert len(calls(aioclient_mock, UNITS_URL)) == 1
+
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, export_units=[export_unit()])
+    for _ in range(6):
+        await tick(hass, freezer, 63)
+    assert len(calls(aioclient_mock, UNITS_URL)) == 1
+    assert state(hass, "binary_sensor.fireops_berechtigung_unit_read") == STATE_ON
 
 
 async def test_disabled_health_sensors(

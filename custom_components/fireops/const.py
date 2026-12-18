@@ -116,6 +116,11 @@ API_PREFIXES: Final[dict[str, str]] = {
 }
 ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_UNITS, API_USER)
 
+# `unit:read` wird einmal geprüft, auch wenn die Fahrzeuge aus der ÖÖLFV
+# kommen (Diagnose). Scheitert die Prüfung (z. B. Rate Limit), frühestens
+# nach dieser Zeit erneut.
+UNIT_READ_RECHECK: Final = timedelta(minutes=10)
+
 # Bei HTTP 429 wird zusätzlich zu `Retry-After` so viele Sekunden gewartet.
 RETRY_AFTER_MARGIN: Final = 1
 

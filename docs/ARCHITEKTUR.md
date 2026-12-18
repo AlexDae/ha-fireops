@@ -79,6 +79,12 @@ Home Assistant.
 `event:export`, schaltet er einmalig auf `/operations/units` um und fragt
 die ÖÖLFV nie wieder. Fehlen beide Permissions, werden Fahrzeuge abgeschaltet.
 
+Kommen die Fahrzeuge aus der ÖÖLFV, prüft er `unit:read` trotzdem **einmal**
+mit `/operations/units` (für den Diagnose-Sensor „Berechtigung unit:read“).
+Das Ergebnis liegt im `RequestTracker` und gilt bis zum HA-Neustart;
+scheitert die Prüfung (z. B. 429), frühestens nach 10 Minuten erneut
+(`UNIT_READ_RECHECK`). Ein 403 dabei erzeugt keinen Reparatur-Hinweis.
+
 Die Einsatzzeiten eines Fahrzeugs (alarmiert, ausgerückt, am Einsatzort …)
 stehen in der ÖÖLFV-Einsatzliste (`units` je Einsatz). Gesucht wird im
 neuesten offenen Einsatz, in dem das Fahrzeug vorkommt.
