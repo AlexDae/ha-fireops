@@ -132,6 +132,10 @@ UNIT_READ_RECHECK: Final = timedelta(minutes=10)
 # Bei HTTP 429 wird zusätzlich zu `Retry-After` so viele Sekunden gewartet.
 RETRY_AFTER_MARGIN: Final = 1
 
+# Fahrzeuge, die FireOPS so lange nicht mehr liefert, werden samt Gerät
+# entfernt (stale_units.py).
+STALE_UNIT_AFTER: Final = timedelta(days=7)
+
 # Bei HTTP 429 (oder wenn der Client selbst warten muss) behalten die
 # Entitäten ihre letzten Werte, solange diese höchstens so alt sind – bzw.
 # höchstens drei Abfrage-Intervalle, falls das länger ist. Danach werden sie

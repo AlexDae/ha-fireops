@@ -220,8 +220,8 @@ class OperationCreator:
         for old_key, when in list(self.guard.recent.items()):
             if now - when >= DUPLICATE_BLOCK:
                 del self.guard.recent[old_key]
-        if (when := self.guard.recent.get(key)) is not None:
-            remaining = DUPLICATE_BLOCK - (now - when)
+        if (last := self.guard.recent.get(key)) is not None:
+            remaining = DUPLICATE_BLOCK - (now - last)
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="duplicate_blocked",
@@ -258,19 +258,19 @@ class OperationCreator:
     async def _async_find_created(
         self, payload: dict[str, Any], started: datetime
     ) -> dict[str, Any] | None:
-        """Nach unklarem Ausgang: Steht der Einsatz bei den aktiven?"""
+        """Nach unklarem Ausgang: Steht der Einsatz bei den aktiven?
+
+        Gilt nur als „unserer“, wenn Art, Unterart und – soweit angegeben –
+        Alarmtext und Alarmstufe übereinstimmen und er frisch angelegt ist.
+        So wird ein fremder Einsatz gleicher Art nicht fälschlich bestätigt.
+        Im Zweifel: kein Treffer -> „unklar“.
+        """
         try:
             active = await self.read_client.async_get_active_operations()
         except FireOpsError:
             return None
         for operation in active:
-            created = parse_datetime(operation.get("created_at"))
-            if (
-                operation.get("tycod") == payload["tycod"]
-                and operation.get("sub_tycod") == payload["sub_tycod"]
-                and created is not None
-                and created >= started - CREATE_MATCH_WINDOW
-            ):
+            if _matches(operation, payload, started):
                 return operation
         return None
 
@@ -396,6 +396,32 @@ class OperationCreator:
             severity=ir.IssueSeverity.ERROR,
             translation_key=key,
         )
+
+
+def _matches(
+    operation: dict[str, Any], payload: dict[str, Any], started: datetime
+) -> bool:
+    """Passt ein aktiver Einsatz zur gesendeten Anlage?"""
+    created = parse_datetime(operation.get("created_at"))
+    if created is None or created < started - CREATE_MATCH_WINDOW:
+        return False
+    if (
+        operation.get("tycod") != payload["tycod"]
+        or operation.get("sub_tycod") != payload["sub_tycod"]
+    ):
+        return False
+    if "alarm_text" in payload and (
+        str(operation.get("event_alarmtext") or "").strip()
+        != str(payload["alarm_text"]).strip()
+    ):
+        return False
+    if "alarm_level" in payload and operation.get("alarm_lev") is not None:
+        try:
+            if int(operation["alarm_lev"]) != int(payload["alarm_level"]):
+                return False
+        except (TypeError, ValueError):
+            return False
+    return True
 
 
 def delete_create_issues(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:

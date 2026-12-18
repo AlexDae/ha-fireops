@@ -31,6 +31,16 @@ Anfragen raus.
 | `tests/test_create_operation.py` | **Einsatzanlage:** ohne Freigabe abgelehnt, falsche Kombination, Pflichtfelder ohne Standard, Trockenlauf, nur Admin, nichts bei Setup/Neuladen, Anlage mit richtigem Token und genau den angegebenen Feldern, Sperrfrist (identisch gesperrt, verschieden erlaubt), 422, 429 höchstens einmal, Timeout ohne Neusenden (bestätigt/unklar), 401/403 mit Reparatur-Hinweis ohne Reauth, Beenden mit/ohne id und Fehlerfälle, Einrichtung/Optionen des zweiten Tokens, Diagnose, Logbuch |
 | `tests/test_no_endless_retry.py` | **Nachweis:** abgelehnter Token beim Start und im Betrieb – über einen simulierten Tag keine weiteren Anfragen; fehlende Permissions je genau ein Versuch |
 
+**CI und Abhängigkeiten:** Die GitHub Actions sind auf Commit-SHAs gepinnt,
+die Test-Abhängigkeiten in `requirements_test.txt` auf feste Versionen (je
+Python-Version). Updates schlägt Dependabot monatlich als Pull Request vor
+(`.github/dependabot.yml`). Neben ruff und pytest läuft `mypy
+custom_components` (Einstellungen in `pyproject.toml`); lokal genauso:
+
+```bash
+mypy custom_components
+```
+
 **Schutznetz:** Das Fixture `no_unexpected_alarm` (`conftest.py`) lässt jeden
 Test fehlschlagen, der ein `POST /operations…` sendet, ohne mit
 `@pytest.mark.allow_create` markiert zu sein.

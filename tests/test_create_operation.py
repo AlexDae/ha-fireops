@@ -7,7 +7,7 @@ conftest.py (`no_unexpected_alarm`).
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -300,13 +300,26 @@ async def test_rate_limit_retries_once_at_most(
 
 
 @pytest.mark.allow_create
+@pytest.mark.parametrize(
+    ("overrides", "confirmed"),
+    [
+        ({}, True),
+        # Fremder Einsatz gleicher Art, aber anderer Alarmtext/Alarmstufe
+        ({"event_alarmtext": "Anderer Alarm"}, False),
+        ({"alarm_lev": 2}, False),
+        # Zu alt (vor dem Senden angelegt)
+        ({"created_at": "2026-12-18T10:50:00+01:00"}, False),
+    ],
+)
 async def test_timeout_never_resends_but_confirms(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     create_entry,
     freezer: FrozenDateTimeFactory,
+    overrides: dict[str, Any],
+    confirmed: bool,
 ) -> None:
-    """Zeitüberschreitung: kein zweiter POST; Fund bei den aktiven Einsätzen."""
+    """Zeitüberschreitung: kein zweiter POST; nur ein passender Einsatz bestätigt."""
     freezer.move_to("2026-12-18 10:00:00+00:00")
     mock_api(aioclient_mock)
     aioclient_mock.post(CREATE_URL, exc=TimeoutError())
@@ -321,16 +334,45 @@ async def test_timeout_never_resends_but_confirms(
             operation(
                 id=99,
                 num_1="M99",
-                tycod="SELBST",
-                sub_tycod="BMT-SELBST",
-                created_at="2026-12-18T11:00:01+01:00",
+                **{
+                    "tycod": "SELBST",
+                    "sub_tycod": "BMT-SELBST",
+                    "event_alarmtext": KDO["alarm_text"],
+                    "alarm_lev": 0,
+                    "created_at": "2026-12-18T11:00:01+01:00",
+                    **overrides,
+                },
             )
         ],
     )
-    result = await create(hass, create_entry, **KDO)
-    assert result["id"] == 99
-    assert result["confirmed_after_error"] is True
+    if confirmed:
+        result = await create(hass, create_entry, **KDO)
+        assert result["id"] == 99
+        assert result["confirmed_after_error"] is True
+    else:
+        with pytest.raises(HomeAssistantError) as err:
+            await create(hass, create_entry, **KDO)
+        assert err.value.translation_key == "create_unclear"
     assert len(posts(aioclient_mock)) == 1
+
+
+def test_match_with_invalid_alarm_level() -> None:
+    """Unlesbare Alarmstufe beim gefundenen Einsatz: kein Treffer (im Zweifel unklar)."""
+    from datetime import datetime
+
+    from custom_components.fireops.operation_create import _matches
+
+    started = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
+    op = {
+        "tycod": "PROBE",
+        "sub_tycod": "SCHULUNG-PROBE",
+        "alarm_lev": "x",
+        "created_at": "2026-12-18T10:00:05+00:00",
+    }
+    payload = {"tycod": "PROBE", "sub_tycod": "SCHULUNG-PROBE", "alarm_level": 1}
+    assert _matches(op, payload, started) is False
+    assert _matches({**op, "created_at": None}, payload, started) is False
+    assert _matches({**op, "alarm_lev": None}, payload, started) is True
 
 
 @pytest.mark.allow_create

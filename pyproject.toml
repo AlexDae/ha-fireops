@@ -20,3 +20,11 @@ known-first-party = ["custom_components"]
 known-third-party = ["homeassistant", "pytest_homeassistant_custom_component"]
 combine-as-imports = true
 split-on-trailing-comma = false
+
+[tool.mypy]
+# Typprüfung der Integration (CI). Home Assistant bringt eigene Typen mit.
+python_version = "3.13"
+check_untyped_defs = true
+warn_unused_ignores = false  # Typen unterscheiden sich je HA-Version
+warn_redundant_casts = true
+no_implicit_optional = true

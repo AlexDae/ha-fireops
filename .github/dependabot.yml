@@ -1,0 +1,12 @@
+# Schlägt Updates der gepinnten GitHub Actions und Test-Abhängigkeiten als
+# Pull Request vor. Nichts wird automatisch übernommen.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly

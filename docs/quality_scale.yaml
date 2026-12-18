@@ -73,7 +73,9 @@ rules:
   docs-supported-devices: done
   docs-supported-functions: done
   docs-troubleshooting: done
-  docs-use-cases: todo
+  docs-use-cases:
+    status: done
+    comment: Abschnitt „Anwendungsfälle“ im README (0.6.1).
   dynamic-devices: done
   entity-category: done
   entity-device-class: done
@@ -91,12 +93,12 @@ rules:
     status: done
     comment: Hinweise für fehlende event:export, unit:read, absence:manage.
   stale-devices:
-    status: todo
-    comment: Verschwundene Fahrzeuge lassen sich manuell löschen, nicht automatisch.
+    status: done
+    comment: Fahrzeuge nach 7 Tagen ohne Lieferung automatisch entfernt (0.6.1).
 
   # Platinum
   async-dependency: done
   inject-websession: done
   strict-typing:
     status: todo
-    comment: Typen vorhanden, mypy nicht in der CI.
+    comment: mypy läuft in der CI (check_untyped_defs), noch nicht --strict.

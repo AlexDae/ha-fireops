@@ -38,6 +38,7 @@ je Bereich einstellbar: Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit.
 | `tracking.py` | `RequestTracker` (einer für alle Einträge) in `hass.data`: Mindestabstand je Endpunkt, Statistik je Bereich, letzte Fahrzeugdaten, Schutz der Einsatzanlage (Lock, Sperrfrist) – übersteht Neuladen und Neuanlegen |
 | `operation_create.py` | **Einsatzanlage**: Anlegen/Beenden mit allen Schutzstufen (siehe unten) |
 | `logbook.py` | Logbuch-Texte für `fireops_operation_created/closed` |
+| `stale_units.py` | Verschwundene Fahrzeuge nach 7 Tagen entfernen (gespeicherter „zuletzt gesehen“-Zeitpunkt) |
 | `diagnostics.py` | Diagnose-Download ohne Token und ohne Einsatzinhalte |
 | `__init__.py` | Start, Migration (v1→v2, 2.1→2.2), Aufräumen alter Entitäten/Geräte, Löschen verschwundener Fahrzeuge |
 | `config_flow.py` | Einrichtung (ein Token), Reauth, Neu konfigurieren, Optionen (`OptionsFlowWithReload`) |
@@ -147,6 +148,17 @@ auftaucht. Verschwundene Fahrzeuge bleiben „nicht verfügbar“ und dürfen
 über `async_remove_config_entry_device` gelöscht werden; noch gelieferte
 nicht.
 
+**Automatisches Entfernen** (`stale_units.py`, seit 0.6.1): Der
+`StaleUnitCleaner` hört auf den Fahrzeug-Coordinator und speichert je
+Fahrzeug, wann es zuletzt geliefert wurde (`homeassistant.helpers.storage`,
+Datei `.storage/fireops.<entry_id>.units_seen`, nur Kennung + Zeitpunkt).
+Fehlt ein Fahrzeug länger als `STALE_UNIT_AFTER` (7 Tage), wird sein Gerät
+mit `async_update_device(remove_config_entry_id=…)` entfernt. Nie nach einer
+fehlgeschlagenen Abfrage oder einer leeren Liste. Danach (und nach manuellem
+Löschen) meldet `UnitsCoordinator.async_forget_unit` den Plattformen, das
+Fahrzeug zu vergessen – kommt es wieder, wird es neu angelegt. Der Speicher
+wird beim Entfernen des Eintrags gelöscht.
+
 ## Einsatzanlage (`operation_create.py`)
 
 Optional und standardmäßig aus. Aktiv nur, wenn `entry.options["allow_create"]`
@@ -166,8 +178,10 @@ fireops.create_operation (Admin-Aktion, Schema ohne Standardwerte für Pflichtfe
        │    ├─ 422 -> ServiceValidationError mit Meldung der API
        │    ├─ 401/403 -> HomeAssistantError + Reparatur-Hinweis (kein Reauth des Eintrags)
        │    └─ Timeout/Verbindung/5xx -> NIE neu senden:
-       │         GET /operations/active (normaler Token): passender, frischer
-       │         Einsatz gefunden -> Erfolg (confirmed_after_error), sonst „unklar“
+       │         GET /operations/active (normaler Token): frischer Einsatz mit
+       │         gleicher Art, Unterart und – soweit angegeben – gleichem
+       │         Alarmtext und gleicher Alarmstufe -> Erfolg
+       │         (confirmed_after_error), sonst „unklar“
        └─ Sperrfrist auch nach „unklar“ gesetzt
 ```
 

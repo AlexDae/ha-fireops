@@ -8,6 +8,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
@@ -230,3 +231,98 @@ async def test_reload_after_a_minute_queries_immediately(
     assert await hass.config_entries.async_reload(mock_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 2
+
+
+async def test_vanished_unit_removed_after_seven_days(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Nach 7 Tagen ohne Lieferung wird das Gerät entfernt; Wiederkehr legt es neu an."""
+    eid = mock_entry.entry_id
+    tank_id = (DOMAIN, f"{eid}_unit_4230401")
+    kdof = export_unit(unid="4230402", callname="KDOF")
+    mock_api(aioclient_mock, export_units=[export_unit(), kdof])
+    await setup_entry(hass, mock_entry)
+    assert device_by_identifier(hass, mock_entry, tank_id) is not None
+
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, export_units=[kdof])
+    await tick(hass, freezer, 63)
+    assert hass.states.get("sensor.tank_status").state == STATE_UNAVAILABLE
+
+    # 6 Tage später: noch da.
+    await tick(hass, freezer, 6 * 24 * 3600)
+    assert device_by_identifier(hass, mock_entry, tank_id) is not None
+
+    # Über 7 Tage: entfernt, samt Entitäten.
+    await tick(hass, freezer, 2 * 24 * 3600)
+    assert device_by_identifier(hass, mock_entry, tank_id) is None
+    assert hass.states.get("sensor.tank_status") is None
+    assert device_by_identifier(hass, mock_entry, (DOMAIN, f"{eid}_unit_4230402"))
+
+    # Fahrzeug kommt wieder: neu angelegt.
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, export_units=[export_unit(), kdof])
+    await tick(hass, freezer, 63)
+    assert device_by_identifier(hass, mock_entry, tank_id) is not None
+    assert hass.states.get("sensor.tank_status").state == "FW"
+
+
+async def test_empty_unit_list_removes_nothing(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Liefert die API (Störung) gar keine Fahrzeuge, wird nichts gelöscht."""
+    mock_api(aioclient_mock, export_units=[export_unit()])
+    await setup_entry(hass, mock_entry)
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, export_units=[])
+    await tick(hass, freezer, 63)
+    await tick(hass, freezer, 10 * 24 * 3600)
+    await tick(hass, freezer, 63)
+    assert device_by_identifier(
+        hass, mock_entry, (DOMAIN, f"{mock_entry.entry_id}_unit_4230401")
+    )
+
+
+async def test_last_seen_survives_restart(
+    hass: HomeAssistant,
+    hass_storage: dict,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Der Zeitpunkt „zuletzt geliefert“ steht im Speicher (zählt über Neustarts)."""
+    freezer.move_to("2026-12-01 10:00:00+00:00")
+    mock_entry.add_to_hass(hass)
+    hass_storage[f"fireops.{mock_entry.entry_id}.units_seen"] = {
+        "version": 1,
+        "key": f"fireops.{mock_entry.entry_id}.units_seen",
+        "data": {"4230401": "2026-11-20T10:00:00+00:00"},
+    }
+    # Gerät stammt aus einer früheren Sitzung.
+    registry = dr.async_get(hass)
+    registry.async_get_or_create(
+        config_entry_id=mock_entry.entry_id,
+        identifiers={(DOMAIN, f"{mock_entry.entry_id}_unit_4230401")},
+        name="TANK",
+    )
+    mock_api(
+        aioclient_mock, export_units=[export_unit(unid="4230402", callname="KDOF")]
+    )
+    await setup_entry(hass, mock_entry)
+    # Laut Speicher seit 11 Tagen weg -> sofort entfernt.
+    assert (
+        device_by_identifier(
+            hass, mock_entry, (DOMAIN, f"{mock_entry.entry_id}_unit_4230401")
+        )
+        is None
+    )
+
+    await hass.config_entries.async_remove(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    assert f"fireops.{mock_entry.entry_id}.units_seen" not in hass_storage

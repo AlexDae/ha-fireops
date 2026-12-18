@@ -52,6 +52,7 @@ from .coordinator import (
 )
 from .operation_create import OperationCreator, delete_create_issues
 from .services import async_setup_services
+from .stale_units import StaleUnitCleaner, async_remove_store, unit_device_prefix
 from .tracking import RequestTracker, request_tracker
 
 PLATFORMS: list[Platform] = [
@@ -127,12 +128,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
     operations = OperationsCoordinator(hass, entry, client, tracker)
     await operations.async_config_entry_first_refresh()
 
-    absence: AbsenceCoordinator | None = AbsenceCoordinator(
-        hass, entry, client, tracker
-    )
-    await absence.async_refresh()
-    if not absence.permitted:
-        absence = None
+    absence_check = AbsenceCoordinator(hass, entry, client, tracker)
+    await absence_check.async_refresh()
+    absence = absence_check if absence_check.permitted else None
 
     export_events = ExportEventsCoordinator(hass, entry, client, tracker)
     units = UnitsCoordinator(hass, entry, client, tracker)
@@ -157,6 +155,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
         )
     _async_remove_legacy(hass, entry)
     _async_enable_former_defaults(hass, entry)
+
+    # Verschwundene Fahrzeuge nach 7 Tagen entfernen (zählt über Neustarts).
+    cleaner = StaleUnitCleaner(hass, entry, units)
+    await cleaner.async_load()
+    entry.async_on_unload(units.async_add_listener(cleaner.async_handle_update))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -184,19 +187,24 @@ async def async_remove_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> 
     """
     delete_permission_issues(hass, entry)
     delete_create_issues(hass, entry)
+    await async_remove_store(hass, entry)
 
 
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: FireOpsConfigEntry, device: dr.DeviceEntry
 ) -> bool:
     """Geräte löschen erlauben – aber nur Fahrzeuge, die FireOPS nicht mehr liefert."""
-    units = entry.runtime_data.units.data or {}
+    units = entry.runtime_data.units
+    prefix = unit_device_prefix(entry)
     for domain, identifier in device.identifiers:
-        if domain != DOMAIN:
+        if domain != DOMAIN or not identifier.startswith(prefix):
             continue
-        prefix = f"{entry.entry_id}_unit_"
-        if identifier.startswith(prefix):
-            return identifier.removeprefix(prefix) not in units
+        key = identifier.removeprefix(prefix)
+        if key in (units.data or {}):
+            return False
+        # Kommt das Fahrzeug später wieder, wird es neu angelegt.
+        units.async_forget_unit(key)
+        return True
     return False
 
 

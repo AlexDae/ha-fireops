@@ -1,2 +1,7 @@
-pytest-homeassistant-custom-component
-ruff
+# Feste Versionen für reproduzierbare Tests (Updates schlägt Dependabot vor).
+# Python 3.13 -> Home Assistant 2026.2 (Mindestversion der Integration),
+# Python 3.14 -> aktuelles Home Assistant.
+pytest-homeassistant-custom-component==0.13.316; python_version < "3.14"
+pytest-homeassistant-custom-component==0.13.375; python_version >= "3.14"
+ruff==0.17.8
+mypy==2.5.0

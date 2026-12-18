@@ -311,8 +311,11 @@ class OperationView:
 
     @property
     def siren_program(self) -> str | None:
-        programs = [text(u.get("sirenprogram")) for u in self.export_units]
-        programs = [p for p in programs if p]
+        programs = [
+            program
+            for u in self.export_units
+            if (program := text(u.get("sirenprogram")))
+        ]
         for program in programs:
             if program.upper() != "KEIN PROGRAMM":
                 return program

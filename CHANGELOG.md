@@ -3,6 +3,18 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.6.1] – 2026-12-18
+
+### Neu
+
+- Verschwundene Fahrzeuge werden nach **7 Tagen** ohne Lieferung automatisch entfernt (zählt über Neustarts; nie bei leerer Liste). Kommt ein Fahrzeug wieder, wird es neu angelegt – auch nach manuellem Löschen
+- README: Schnellstart, Inhaltsübersicht, Abschnitte „Update“ und „Anwendungsfälle“
+
+### Geändert
+
+- Einsatzanlage: Nach einer Zeitüberschreitung gilt ein gefundener Einsatz nur dann als „angelegt“, wenn auch Alarmtext und Alarmstufe übereinstimmen (kein fremder Einsatz gleicher Art mehr als Bestätigung)
+- CI: GitHub Actions auf Commit-SHAs gepinnt, Test-Abhängigkeiten fest, Dependabot, mypy-Prüfung
+
 ## [0.6.0] – 2026-12-18
 
 ### Neu

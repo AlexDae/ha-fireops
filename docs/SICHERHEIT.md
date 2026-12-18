@@ -25,7 +25,7 @@ sperren (Token löschen).
 | **1. Design** | Code | Die Integration hat keinen Ort für Tokens im Code. Die Tokens kommen zur Laufzeit aus dem Config Entry |
 | **2. `.gitignore`** | lokal | Typische Geheimnis-Dateien (`secrets.yaml`, `.env`, `*.key`, `*.pem`, `*.token`, `.storage/` …) werden von Git ignoriert |
 | **3. pre-commit-Hooks** | lokal, vor jedem Commit | Blockieren den Commit bei Fund (Details unten) |
-| **4. GitHub Actions** | bei jedem Push | Job `secrets`: gitleaks über die **gesamte Historie** plus dieselben Hooks. Ein Fund macht den Workflow rot |
+| **4. GitHub Actions** | bei jedem Push | Job `secrets`: gitleaks über die **gesamte Historie** plus dieselben Hooks. Ein Fund macht den Workflow rot. Alle Actions sind auf Commit-SHAs gepinnt (Schutz vor veränderten Tags), Updates kommen über Dependabot als Pull Request |
 | **5. Regeln** | `CLAUDE.md` | Verbindliche Regeln für KI-Assistenten und Mitwirkende |
 
 ### Was die Hooks erkennen

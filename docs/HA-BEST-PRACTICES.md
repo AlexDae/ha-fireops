@@ -57,7 +57,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
 | 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
 
-## Regeln der Quality Scale und Stand dieser Integration (Version 0.6.0)
+## Regeln der Quality Scale und Stand dieser Integration (Version 0.6.1)
 
 ✅ erfüllt · ⚠️ teilweise · ❌ offen · ➖ trifft nicht zu
 
@@ -113,7 +113,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `docs-supported-devices` | unterstützte Geräte | ✅ Einheiten aus der Units API |
 | `docs-supported-functions` | Funktionen/Entitäten | ✅ |
 | `docs-troubleshooting` | Fehlersuche | ✅ Tabelle + Logging |
-| `docs-use-cases` | Anwendungsfälle | ⚠️ nur indirekt |
+| `docs-use-cases` | Anwendungsfälle | ✅ eigener Abschnitt im README (0.6.1) |
 | `dynamic-devices` | Geräte nach der Einrichtung ergänzen | ✅ neue Einheiten |
 | `entity-category` | passende `EntityCategory` | ✅ Kennungen, Fahrzeugtyp, Einsatzstelle, ganzes Gerät „FireOPS“ unter Diagnose |
 | `entity-device-class` | Device Classes nutzen | ✅ Zeitstempel, Belegung |
@@ -123,7 +123,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `icon-translations` | Symbole über `icons.json` | ✅ |
 | `reconfiguration-flow` | Neu konfigurieren | ✅ |
 | `repair-issues` | Reparatur-Hinweis, wenn der Benutzer handeln muss | ✅ fehlende `event:export`, `unit:read`, `absence:manage` |
-| `stale-devices` | verschwundene Geräte entfernen | ⚠️ manuelles Löschen verschwundener Fahrzeuge möglich, kein automatisches Entfernen |
+| `stale-devices` | verschwundene Geräte entfernen | ✅ seit 0.6.1 automatisch nach 7 Tagen ohne Lieferung (gespeichert, zählt über Neustarts; nie bei leerer Liste); vorher manuell löschbar |
 
 ### Platin
 
@@ -131,7 +131,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 |---|---|---|
 | `async-dependency` | asynchrone Bibliothek | ✅ eigener `aiohttp`-Client |
 | `inject-websession` | Websession wird übergeben | ✅ |
-| `strict-typing` | striktes Typing (mypy) | ⚠️ Typen vorhanden, mypy läuft nicht in der CI |
+| `strict-typing` | striktes Typing (mypy) | ⚠️ mypy läuft seit 0.6.1 in der CI (`check_untyped_defs`), aber noch nicht im `--strict`-Modus |
 
 ### Abweichung von den allgemeinen Regeln
 
@@ -145,10 +145,10 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 
 ## Offene Punkte – Vorschlag zur Reihenfolge
 
-1. **Verschwundene Fahrzeuge** nach längerer Zeit automatisch entfernen.
-2. **mypy** in die CI.
-3. `docs-use-cases`: Anwendungsfälle im README beschreiben.
+1. **mypy `--strict`** (Platin-Regel `strict-typing`).
 
+Erledigt in 0.6.1: verschwundene Fahrzeuge automatisch entfernen, mypy in
+der CI, Anwendungsfälle im README, GitHub Actions auf Commit-SHAs gepinnt.
 Erledigt in 0.5.0: Diagnose. Entschieden in 0.5.0: Die Intervall-Optionen
 bleiben (jetzt je API) – Wunsch des Besitzers, als Abweichung dokumentiert.
 

@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -206,7 +207,7 @@ class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
             "lokal" if err.local else "Server",
             delay,
         )
-        return self.data  # type: ignore[return-value]
+        return self.data
 
     def _api_error(self, err: FireOpsError) -> Exception:
         """Fehler übersetzen; bei Anmeldefehler Polling endgültig abschalten.
@@ -361,6 +362,23 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         # Ein früher (auch vor einem Neuladen) erkanntes Fehlen von unit:read gilt.
         self.operations_permitted = tracker.unit_read is not False
         self.memory = tracker.units
+        # Wird gerufen, wenn ein Fahrzeug-Gerät gelöscht wurde (siehe
+        # async_track_units), damit es bei Wiederkehr neu angelegt wird.
+        self._forget_listeners: list[Callable[[str], None]] = []
+
+    @callback
+    def async_add_forget_listener(
+        self, listener: Callable[[str], None]
+    ) -> Callable[[], None]:
+        """Zuhörer für gelöschte Fahrzeuge anmelden; liefert die Abmeldung."""
+        self._forget_listeners.append(listener)
+        return lambda: self._forget_listeners.remove(listener)
+
+    @callback
+    def async_forget_unit(self, unit_key: str) -> None:
+        """Fahrzeug-Gerät wurde gelöscht: Plattformen vergessen es."""
+        for listener in list(self._forget_listeners):
+            listener(unit_key)
 
     @property
     def permitted(self) -> bool:

@@ -156,8 +156,10 @@ def async_track_units(
     """Entitäten für jede (auch später neu auftauchende) Einheit anlegen.
 
     `factory(unit_key, unit)` liefert die Entitäten einer Einheit. Einheiten,
-    die die API nicht mehr liefert, bleiben als „nicht verfügbar“ bestehen
-    und lassen sich über das Gerät löschen.
+    die die API nicht mehr liefert, bleiben als „nicht verfügbar“ bestehen,
+    lassen sich über das Gerät löschen und werden nach 7 Tagen automatisch
+    entfernt (stale_units.py). Kommt eine gelöschte Einheit wieder, wird sie
+    neu angelegt.
     """
     known: set[str] = set()
 
@@ -173,6 +175,7 @@ def async_track_units(
 
     _add_new_units()
     entry.async_on_unload(coordinator.async_add_listener(_add_new_units))
+    entry.async_on_unload(coordinator.async_add_forget_listener(known.discard))
 
 
 class FireOpsAbsenceEntity(CoordinatorEntity[AbsenceCoordinator]):

@@ -21,6 +21,26 @@ legt die Integration keine Einsätze an und löst keine Alarmierung aus.
 
 Jeder Wert ist ein **eigener Sensor** – es gibt keine Daten in Attributen.
 
+## Schnellstart
+
+1. In FireOPS unter **API Tokens** einen Token anlegen: `operation:read`
+   (Pflicht), dazu `event:export`, `unit:read`, `absence:manage` –
+   [Details](#api-token-anlegen).
+2. Den Ordner `custom_components/fireops` nach
+   `/config/custom_components/fireops` kopieren und Home Assistant neu
+   starten – [Details](#installation).
+3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → FireOPS
+   (unofficial)**, Token einfügen – [Details](#einrichtung).
+4. Fertig: Geräte „Aktueller Einsatz“, „Letzter Einsatz“, je Fahrzeug eins,
+   „Abwesenheit“ und „FireOPS“ erscheinen. Ideen gibt es unter
+   [Anwendungsfälle](#anwendungsfälle).
+
+**Inhalt:** [Geräte und Entitäten](#geräte-und-entitäten) ·
+[Einsatzanlage](#einsatzanlage) · [Installation](#installation) ·
+[Update](#update) · [Einrichtung](#einrichtung) · [Optionen](#optionen) ·
+[Anwendungsfälle](#anwendungsfälle) · [Datenschutz](#datenschutz) ·
+[Fehlersuche](#fehlersuche)
+
 ## Datenquellen
 
 | API | Wofür | Permission am Token |
@@ -121,8 +141,10 @@ Beispiel für „TANK“:
 | `sensor.tank_sybos_id` | SYBOS-ID | ⚙ ○ |
 
 Neue Fahrzeuge erscheinen automatisch. Fahrzeuge, die FireOPS nicht mehr
-liefert, werden „nicht verfügbar“ und lassen sich über **Gerät → ⋮ →
-Löschen** entfernen.
+liefert, werden „nicht verfügbar“ und **nach 7 Tagen automatisch entfernt**
+(auch über Neustarts hinweg gezählt; bei einer leeren Liste – Störung – wird
+nichts gelöscht). Früher geht es von Hand über **Gerät → ⋮ → Löschen**.
+Kommt ein entferntes Fahrzeug wieder, wird es neu angelegt.
 
 ### Gerät „Abwesenheit“ (Permission `absence:manage`)
 
@@ -406,6 +428,23 @@ Repository privat ist, bitte Variante A verwenden. Ist es öffentlich:
 2. URL dieses Repositories eintragen, Typ **Integration**
 3. „FireOPS (unofficial)“ installieren und Home Assistant neu starten
 
+## Update
+
+Beim Update gehen **keine Daten verloren**: Tokens, Optionen, Entitäten
+(Namen, Bereiche, ein/aus) und der Verlauf liegen in Home Assistant, nicht im
+Integrationsordner.
+
+1. Optional: **Einstellungen → System → Backups → Backup erstellen**.
+2. Neue Version holen (Code → Download ZIP) und entpacken.
+3. Den **Inhalt** von `/config/custom_components/fireops/` löschen und durch
+   den Inhalt von `custom_components/fireops/` ersetzen (ganzen Ordner, nicht
+   einzelne Dateien).
+4. Home Assistant **neu starten** („Neu laden“ reicht nicht).
+
+**Nicht** den FireOPS-Eintrag löschen und neu anlegen – dabei gehen eigene
+Anpassungen (Namen, Bereiche, ausgeschaltete Entitäten, Optionen) verloren.
+Neuer Token: **⋮ → Neu konfigurieren**.
+
 ## Entfernen
 
 1. **Einstellungen → Geräte & Dienste → FireOPS (unofficial) → ⋮ → Löschen.**
@@ -512,7 +551,19 @@ automatischen Anfragen ein** – es wird nicht endlos weiter probiert. Home
 Assistant zeigt **„Erneut authentifizieren“**. Neuen Token einfügen, fertig;
 Entitäten und Automationen bleiben erhalten.
 
-## Beispiel-Automation
+## Anwendungsfälle
+
+| Wofür | Womit |
+|---|---|
+| Licht im Flur/Hof an, Benachrichtigung aufs Handy bei Alarmierung | `binary_sensor.aktueller_einsatz` (Beispiel unten) |
+| Einsatzinfo auf einem Tablet/Dashboard im Feuerwehrhaus | Sensoren von „Aktueller Einsatz“ (Einsatzart, Adresse, Funkgruppe, alarmierte Einheiten) und `geo_location.aktueller_einsatz_einsatzort` auf einer Karte |
+| Wo sind die Fahrzeuge? | `device_tracker.<fahrzeug>_position` auf einer Kartenkarte |
+| Torsteuerung/Heizung nach Ausrücken | Fahrzeug-Status (`sensor.<fahrzeug>_status` = `AU`) |
+| Abwesenheit automatisch bei Urlaub oder Nachtschicht | `switch.abwesenheit` bzw. `fireops.set_absence` aus Kalender oder Zeitplan |
+| Brandmeldeanlage oder Taster im Feuerwehrhaus alarmiert über FireOPS | [Einsatzanlage](#einsatzanlage) (`fireops.create_operation`) |
+| Erkennen, ob die Daten aktuell sind | `sensor.fireops_datenstand_…`, `sensor.fireops_…_status` |
+
+### Beispiel-Automation
 
 Ausgelöst durch einen laufenden Einsatz (die Operations API ist schnell):
 

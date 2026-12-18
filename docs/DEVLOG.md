@@ -627,3 +627,31 @@ einzelner Einsatzarten. Dazu die vorgemerkten Punkte: Abwesenheit Standard
   Entitäten beim Update ein (vom Benutzer deaktivierte bleiben aus);
   `request_tracker(hass)` ohne Schlüssel (einer für alle Einträge).
 - 146 Tests grün, Abdeckung 99 %.
+
+## 2026-12-18 13:00 – 0.6.1: Funde der Sicherheitsprüfung, Fahrzeuge aufräumen, mypy, Doku
+
+**Anlass:** Manuelle Sicherheitsprüfung (der Workflow-Scan von Claude
+Security war in dieser Sitzung nicht verfügbar) und offene Punkte der
+Quality Scale. Der Besitzer hat „Abwesenheit nur für Admins“ abgelehnt
+(überflüssig) und den Rest freigegeben; 7 Tage für das Entfernen gelten.
+
+**Änderungen:**
+- Einsatzanlage: `_matches` – nach Zeitüberschreitung zählt ein aktiver
+  Einsatz nur bei gleicher Art, Unterart, frischem `created_at` und – soweit
+  angegeben – gleichem Alarmtext (`event_alarmtext`) und gleicher
+  Alarmstufe (`alarm_lev`); unlesbare Stufe = kein Treffer (im Zweifel
+  „unklar“).
+- `stale_units.py`: „zuletzt geliefert“ je Fahrzeug im HA-Speicher,
+  Entfernen nach 7 Tagen, nie bei Fehler/leerer Liste; `async_forget_unit`
+  damit ein entferntes (auch manuell gelöschtes) Fahrzeug bei Wiederkehr neu
+  angelegt wird. Speicher wird beim Entfernen des Eintrags gelöscht.
+- CI: Actions auf Commit-SHAs (checkout v4.4.0, setup-python v5.6.0,
+  gitleaks-action v2.3.9, hassfest master vom 18.12.), SHAs per
+  `git ls-remote` ermittelt (gh-API für fremde Repos in der Sitzung
+  gesperrt). `requirements_test.txt` fest je Python-Version
+  (phcc 0.13.316 / 0.13.375, ruff 0.17.8, mypy 2.5.0), pre-commit 4.7.0,
+  Dependabot für Actions und pip (monatlich). mypy-Schritt in der CI;
+  4 Typ-Unschärfen bereinigt (keine Verhaltensänderung).
+- README: Schnellstart, Inhaltsübersicht, „Update“ (ohne Datenverlust),
+  „Anwendungsfälle“ (Gold-Regel docs-use-cases).
+- 153 Tests grün, Abdeckung 99 %.
