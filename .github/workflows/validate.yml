@@ -16,6 +16,8 @@ on:
 
 permissions:
   contents: read
+  # gitleaks liest bei Pull Requests die Commit-Liste über die API.
+  pull-requests: read
 
 jobs:
   secrets:

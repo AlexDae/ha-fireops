@@ -160,7 +160,7 @@ def operation(**overrides: Any) -> dict[str, Any]:
 
 
 def export_event(**overrides: Any) -> dict[str, Any]:
-    """Beispiel-Einsatz nach Schema `OoelfvEvent` (ÖÖLFV-Export, ohne Zeitzone)."""
+    """Beispiel-Einsatz nach Schema `OoelfvEvent` (OÖLFV-Export, ohne Zeitzone)."""
     data: dict[str, Any] = {
         "eid": 122,
         "num_1": "M99260527143421",

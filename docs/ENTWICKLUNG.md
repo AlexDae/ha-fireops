@@ -21,11 +21,11 @@ Anfragen raus.
 
 | Datei | Inhalt |
 |---|---|
-| `tests/test_models.py` | Reine Logik: welcher Einsatz aktuell/letzter ist (alle Fälle der Tabelle im README), Zuordnung über Nummer/EID, ÖÖLFV-Verschachtelung, Zeitzone, Randfälle |
-| `tests/test_api.py` | Client: einmaliger Retry bei kurzem 429, Mindestabstand und Statistik (`RequestTracker`), Fehler der ÖÖLFV-Endpunkte, Antwortformen, kaputtes JSON, Zeitüberschreitung, Fehlerübersetzung, Schreibfehler |
+| `tests/test_models.py` | Reine Logik: welcher Einsatz aktuell/letzter ist (alle Fälle der Tabelle im README), Zuordnung über Nummer/EID, OÖLFV-Verschachtelung, Zeitzone, Randfälle |
+| `tests/test_api.py` | Client: einmaliger Retry bei kurzem 429, Mindestabstand und Statistik (`RequestTracker`), Fehler der OÖLFV-Endpunkte, Antwortformen, kaputtes JSON, Zeitüberschreitung, Fehlerübersetzung, Schreibfehler |
 | `tests/test_config_flow.py` | Einrichtung mit einem Token, alle Fehlermeldungen, Reauth und Neu konfigurieren, Optionen (Intervall je API, Standardwerte, Anheben unter das Limit) mit/ohne Abwesenheit, Migration von zwei Tokens und von `scan_interval`, kein Update-Listener |
-| `tests/test_operations.py` | „Aktueller/Letzter Einsatz“ in allen Situationen, ÖÖLFV-Details, keine Daten-Attribute, deaktivierte und Diagnose-Sensoren, ohne `event:export`, langsame ÖÖLFV blockiert nicht, Aufräumen alter Versionen, 429 behält Werte (`Retry-After`, Höchstalter, nur `/last`), Entladen |
-| `tests/test_units.py` | Fahrzeuge aus der ÖÖLFV mit Position, Einsatzzeiten, Ersatz über die Operations API, ganz ohne Permission, neue/verschwundene Fahrzeuge, Löschen |
+| `tests/test_operations.py` | „Aktueller/Letzter Einsatz“ in allen Situationen, OÖLFV-Details, keine Daten-Attribute, deaktivierte und Diagnose-Sensoren, ohne `event:export`, langsame OÖLFV blockiert nicht, Aufräumen alter Versionen, 429 behält Werte (`Retry-After`, Höchstalter, nur `/last`), Entladen |
+| `tests/test_units.py` | Fahrzeuge aus der OÖLFV mit Position, Einsatzzeiten, Ersatz über die Operations API, ganz ohne Permission, neue/verschwundene Fahrzeuge, Löschen |
 | `tests/test_absence.py` | Schalter (24 h, eingestellte Dauer, Schutzregeln), „Abwesend bis“, Aktionen, 422-Meldung, Reauth beim Schreiben, ohne Permission |
 | `tests/test_health.py` | Gerät „FireOPS“: Datenstände, Status/Fehler/Berechtigungen je API, deaktivierte Sensoren, Mindestabstand ohne Server-Anfrage, 429 bei Fahrzeugen und Abwesenheit hält die Werte, Diagnose ohne Token/Inhalte |
 | `tests/test_create_operation.py` | **Einsatzanlage:** ohne Freigabe abgelehnt, falsche Kombination, Pflichtfelder ohne Standard, Trockenlauf, nur Admin, nichts bei Setup/Neuladen, Anlage mit richtigem Token und genau den angegebenen Feldern, Sperrfrist (identisch gesperrt, verschieden erlaubt), 422, 429 höchstens einmal, Timeout ohne Neusenden (bestätigt/unklar), 401/403 mit Reparatur-Hinweis ohne Reauth, Beenden mit/ohne id und Fehlerfälle, Einrichtung/Optionen des zweiten Tokens, Diagnose, Logbuch |

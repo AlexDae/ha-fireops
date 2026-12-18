@@ -71,7 +71,7 @@ async def test_export_errors(
     body: dict,
     exc: type[Exception],
 ) -> None:
-    """Fehler der ÖÖLFV-Endpunkte werden passend übersetzt."""
+    """Fehler der OÖLFV-Endpunkte werden passend übersetzt."""
     aioclient_mock.get(EXPORT_EVENTS_URL, status=status, json=body)
     with pytest.raises(exc):
         await client(hass).async_get_export_events()
@@ -88,7 +88,7 @@ async def test_export_errors(
 async def test_export_payload_shapes(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, body, expected
 ) -> None:
-    """ÖÖLFV-Antworten: verpackt, leer oder direkt als Liste."""
+    """OÖLFV-Antworten: verpackt, leer oder direkt als Liste."""
     aioclient_mock.get(EXPORT_UNITS_URL, json=body)
     assert await client(hass).async_get_export_units() == expected
 

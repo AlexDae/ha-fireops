@@ -30,7 +30,11 @@ async def test_user_flow(
     mock_api(aioclient_mock)
     result = await _start(hass)
     assert result["step_id"] == "user"
-    assert list(result["data_schema"].schema) == [CONF_API_TOKEN, "allow_create"]
+    assert list(result["data_schema"].schema) == [
+        CONF_API_TOKEN,
+        "user_token",
+        "allow_create",
+    ]
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_API_TOKEN: f"  {TOKEN}  "}
@@ -188,6 +192,8 @@ async def test_options_with_absence(
     assert set(result["data_schema"].schema) == {
         *INTERVALS,
         "absence_duration",
+        "use_user_token",
+        "user_token",
         "allow_create",
     }
     result = await hass.config_entries.options.async_configure(
@@ -294,7 +300,12 @@ async def test_options_without_absence_permission(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(mock_entry.entry_id)
-    assert set(result["data_schema"].schema) == {*INTERVALS, "allow_create"}
+    assert set(result["data_schema"].schema) == {
+        *INTERVALS,
+        "use_user_token",
+        "user_token",
+        "allow_create",
+    }
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {

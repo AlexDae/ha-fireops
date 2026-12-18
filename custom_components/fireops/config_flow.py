@@ -4,9 +4,13 @@
   geprüft wird mit genau einer Abfrage von `GET /operations/active`.
   Optionale Permissions (`unit:read`, `event:export`, `absence:manage`)
   erkennt die Integration im Betrieb selbst und meldet Fehlendes als
-  Reparatur-Hinweis. Fahrzeuge und ÖÖLFV werden hier bewusst NICHT geprüft:
+  Reparatur-Hinweis. Fahrzeuge und OÖLFV werden hier bewusst NICHT geprüft:
   Sie erlauben nur 1 Anfrage pro Minute, die erste echte Abfrage direkt nach
   der Einrichtung würde sonst ans Limit stoßen.
+- **Token für die Abwesenheit (optional):** eigener Token für die User API,
+  weil die Abwesenheit dem Benutzer des Tokens gehört. Geprüft mit
+  `GET /user/absence` (403 = `absence:manage` fehlt). In den Optionen
+  setzen, tauschen oder entfernen.
 - **Einsatzanlage (optional):** Häkchen „Einsatzanlage erlauben“ (Standard
   aus). Gesetzt -> zweiter Schritt mit eigenem Token (`operation:create`).
   Dieser Token wird NUR mit `GET /operations/active` geprüft (401 = falsch,
@@ -66,6 +70,8 @@ from .const import (
     CONF_ABSENCE_DURATION,
     CONF_ALLOW_CREATE,
     CONF_CREATE_TOKEN,
+    CONF_USE_USER_TOKEN,
+    CONF_USER_TOKEN,
     DEFAULT_ABSENCE_DURATION,
     DOMAIN,
     INTEGRATION_NAME,
@@ -91,6 +97,7 @@ TOKEN_SCHEMA = vol.Schema({vol.Required(CONF_API_TOKEN): PASSWORD})
 USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_API_TOKEN): PASSWORD,
+        vol.Optional(CONF_USER_TOKEN): PASSWORD,
         vol.Required(CONF_ALLOW_CREATE, default=False): BooleanSelector(),
     }
 )
@@ -129,6 +136,27 @@ async def _async_validate(hass: HomeAssistant, token: str) -> str | None:
     return None
 
 
+async def _async_validate_user_token(hass: HomeAssistant, token: str) -> str | None:
+    """Token für die Abwesenheit prüfen: eine Abfrage `GET /user/absence`."""
+    client = FireOpsClient(async_get_clientsession(hass), token)
+    try:
+        await client.async_get_absence()
+    except FireOpsPermissionError:
+        return "missing_absence_manage"
+    except FireOpsAuthError:
+        return "invalid_auth"
+    except FireOpsAccountBlockedError:
+        return "account_blocked"
+    except FireOpsRateLimitError:
+        return "rate_limited"
+    except FireOpsConnectionError:
+        return "cannot_connect"
+    except Exception:  # noqa: BLE001 - unbekannte Fehler im Dialog anzeigen
+        LOGGER.exception("Unerwarteter Fehler bei der Prüfung des Abwesenheits-Tokens")
+        return "unknown"
+    return None
+
+
 async def _async_validate_create_token(hass: HomeAssistant, token: str) -> str | None:
     """Token der Einsatzanlage prüfen – OHNE etwas anzulegen.
 
@@ -162,7 +190,7 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 2
     MINOR_VERSION = 2
 
-    _token: str
+    _data: dict[str, Any]
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -173,15 +201,22 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
             token = user_input[CONF_API_TOKEN].strip()
             await self.async_set_unique_id(_token_unique_id(token))
             self._abort_if_unique_id_configured()
+            user_token = (user_input.get(CONF_USER_TOKEN) or "").strip()
             if error := await _async_validate(self.hass, token):
                 errors[CONF_API_TOKEN] = error
-            elif user_input.get(CONF_ALLOW_CREATE):
-                self._token = token
-                return await self.async_step_create_token()
+            elif user_token and (
+                error := await _async_validate_user_token(self.hass, user_token)
+            ):
+                errors[CONF_USER_TOKEN] = error
             else:
+                self._data = {CONF_API_TOKEN: token}
+                if user_token:
+                    self._data[CONF_USER_TOKEN] = user_token
+                if user_input.get(CONF_ALLOW_CREATE):
+                    return await self.async_step_create_token()
                 return self.async_create_entry(
                     title=INTEGRATION_NAME,
-                    data={CONF_API_TOKEN: token},
+                    data=self._data,
                     options={CONF_ALLOW_CREATE: False},
                 )
 
@@ -206,10 +241,7 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 return self.async_create_entry(
                     title=INTEGRATION_NAME,
-                    data={
-                        CONF_API_TOKEN: self._token,
-                        CONF_CREATE_TOKEN: create_token,
-                    },
+                    data={**self._data, CONF_CREATE_TOKEN: create_token},
                     options={CONF_ALLOW_CREATE: True},
                 )
         return self.async_show_form(
@@ -301,26 +333,41 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
                 data[key] = min(MAX_INTERVAL, max(minimum, int(user_input[key])))
             if CONF_ABSENCE_DURATION in user_input:
                 data[CONF_ABSENCE_DURATION] = int(user_input[CONF_ABSENCE_DURATION])
+            # Eigener Token für die Abwesenheit (User API).
+            use_user = bool(user_input.get(CONF_USE_USER_TOKEN))
+            new_user_token = (user_input.get(CONF_USER_TOKEN) or "").strip()
+            if not use_user:
+                self._set_token(CONF_USER_TOKEN, None)
+            elif new_user_token:
+                if error := await _async_validate_user_token(self.hass, new_user_token):
+                    errors[CONF_USER_TOKEN] = error
+                else:
+                    self._set_token(CONF_USER_TOKEN, new_user_token)
+            elif not self.config_entry.data.get(CONF_USER_TOKEN):
+                errors[CONF_USER_TOKEN] = "user_token_required"
             allow = bool(user_input.get(CONF_ALLOW_CREATE))
             data[CONF_ALLOW_CREATE] = allow
             new_token = (user_input.get(CONF_CREATE_TOKEN) or "").strip()
 
-            if not allow:
-                # Ausschalten löscht den Token der Einsatzanlage sofort.
-                self._set_create_token(None)
-                return self.async_create_entry(data=data)
-            if new_token:
-                if error := await _async_validate_create_token(self.hass, new_token):
-                    errors[CONF_CREATE_TOKEN] = error
-                else:
-                    self._set_create_token(new_token)
+            if not errors:
+                if not allow:
+                    # Ausschalten löscht den Token der Einsatzanlage sofort.
+                    self._set_token(CONF_CREATE_TOKEN, None)
                     return self.async_create_entry(data=data)
-            elif self.config_entry.data.get(CONF_CREATE_TOKEN):
-                return self.async_create_entry(data=data)
-            else:
-                # Neu eingeschaltet: Token im nächsten Schritt abfragen.
-                self._options = data
-                return await self.async_step_create_token()
+                if new_token:
+                    if error := await _async_validate_create_token(
+                        self.hass, new_token
+                    ):
+                        errors[CONF_CREATE_TOKEN] = error
+                    else:
+                        self._set_token(CONF_CREATE_TOKEN, new_token)
+                        return self.async_create_entry(data=data)
+                elif self.config_entry.data.get(CONF_CREATE_TOKEN):
+                    return self.async_create_entry(data=data)
+                else:
+                    # Neu eingeschaltet: Token im nächsten Schritt abfragen.
+                    self._options = data
+                    return await self.async_step_create_token()
 
         schema: dict[Any, Any] = {
             vol.Required(key, default=options.get(key, default)): NumberSelector(
@@ -355,6 +402,11 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
                     mode=NumberSelectorMode.BOX,
                 )
             )
+        has_user_token = bool(self.config_entry.data.get(CONF_USER_TOKEN))
+        schema[vol.Required(CONF_USE_USER_TOKEN, default=has_user_token)] = (
+            BooleanSelector()
+        )
+        schema[vol.Optional(CONF_USER_TOKEN)] = PASSWORD
         schema[vol.Required(CONF_ALLOW_CREATE, default=self._create_enabled())] = (
             BooleanSelector()
         )
@@ -378,7 +430,7 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
             if error := await _async_validate_create_token(self.hass, token):
                 errors[CONF_CREATE_TOKEN] = error
             else:
-                self._set_create_token(token)
+                self._set_token(CONF_CREATE_TOKEN, token)
                 return self.async_create_entry(data=self._options)
         return self.async_show_form(
             step_id="create_token",
@@ -387,12 +439,12 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
             description_placeholders={"token_url": TOKEN_URL},
         )
 
-    def _set_create_token(self, token: str | None) -> None:
-        """Token der Einsatzanlage in `entry.data` setzen bzw. löschen."""
+    def _set_token(self, key: str, token: str | None) -> None:
+        """Zusatz-Token in `entry.data` setzen bzw. löschen."""
         data = dict(self.config_entry.data)
         if token:
-            data[CONF_CREATE_TOKEN] = token
+            data[key] = token
         else:
-            data.pop(CONF_CREATE_TOKEN, None)
+            data.pop(key, None)
         if data != dict(self.config_entry.data):
             self.hass.config_entries.async_update_entry(self.config_entry, data=data)

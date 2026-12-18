@@ -20,7 +20,10 @@ FireOPS                                   Home Assistant
         alle Anfragen ──► RequestTracker (Abstände, Statistik) ─► Gerät „FireOPS“
 ```
 
-Alle Abfragen nutzen **einen** `FireOpsClient` mit **einem** Token. Jeder
+Alle Abfragen nutzen **einen** `FireOpsClient` mit **einem** Token – außer
+der Abwesenheit, wenn ein eigener Token für die User API gesetzt ist
+(`entry.data["user_token"]`, seit 0.7.0; die Abwesenheit gehört dem
+Token-Benutzer), und der Einsatzanlage (eigener Token). Jeder
 Coordinator macht pro Intervall genau eine Abfrage (Operations: zwei
 Endpunkte), egal wie viele Entitäten an ihm hängen. Die Intervalle (in
 Klammern die Standardwerte = Minimum: Rate Limit plus ~10 % Reserve) sind
@@ -32,8 +35,8 @@ je Bereich einstellbar: Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit.
 |---|---|
 | `manifest.json` | Metadaten: Domain `fireops`, Version, `config_flow`, `cloud_polling` |
 | `const.py` | Konstanten: URLs, Endpunkte, Permissions, Intervalle, Zeitüberschreitungen |
-| `api.py` | HTTP-Client, übersetzt HTTP-Fehler in eigene Ausnahmen; ÖÖLFV mit 60 s Zeitüberschreitung |
-| `models.py` | Reine Logik ohne HA-Abhängigkeiten: welcher Einsatz aktuell/letzter ist, Zuordnung zur ÖÖLFV, alle Werte (`OperationView`), Fahrzeughilfen |
+| `api.py` | HTTP-Client, übersetzt HTTP-Fehler in eigene Ausnahmen; OÖLFV mit 60 s Zeitüberschreitung |
+| `models.py` | Reine Logik ohne HA-Abhängigkeiten: welcher Einsatz aktuell/letzter ist, Zuordnung zur OÖLFV, alle Werte (`OperationView`), Fahrzeughilfen |
 | `coordinator.py` | Die vier Coordinators (gemeinsame Basis: Intervall, Rate-Limit-Aufschub, Datenstand), Berechtigungen, Reparatur-Hinweise, Fehlerübersetzung, Schreiben der Abwesenheit |
 | `tracking.py` | `RequestTracker` (einer für alle Einträge) in `hass.data`: Mindestabstand je Endpunkt, Statistik je Bereich, letzte Fahrzeugdaten, Schutz der Einsatzanlage (Lock, Sperrfrist) – übersteht Neuladen und Neuanlegen |
 | `operation_create.py` | **Einsatzanlage**: Anlegen/Beenden mit allen Schutzstufen (siehe unten) |
@@ -63,33 +66,33 @@ je Bereich einstellbar: Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit.
 - **offen** = in `active` enthalten.
 
 Die Operations API ist der **Taktgeber**: Sie ist schnell und entscheidet,
-was „aktuell“ ist. Die ÖÖLFV-Daten ergänzen nur Details. Dadurch kommt eine
-Alarmierung so schnell an wie bisher, auch wenn die ÖÖLFV-API langsam ist.
+was „aktuell“ ist. Die OÖLFV-Daten ergänzen nur Details. Dadurch kommt eine
+Alarmierung so schnell an wie bisher, auch wenn die OÖLFV-API langsam ist.
 
 `OperationView` vereint beide Quellen. Jede Eigenschaft nimmt zuerst den
-Wert der Operations API und fällt auf die ÖÖLFV zurück (oder umgekehrt, wo
-die ÖÖLFV genauer ist, z. B. Straße + Hausnummer).
+Wert der Operations API und fällt auf die OÖLFV zurück (oder umgekehrt, wo
+die OÖLFV genauer ist, z. B. Straße + Hausnummer).
 
-### Zeiten der ÖÖLFV-API
+### Zeiten der OÖLFV-API
 
-Die ÖÖLFV-API liefert Zeiten ohne Zeitzone (`2026-07-18 19:20:00`). Sie
+Die OÖLFV-API liefert Zeiten ohne Zeitzone (`2026-07-18 19:20:00`). Sie
 werden als `Europe/Vienna` gelesen – unabhängig von der Zeitzone des
 Home Assistant.
 
 ## Fahrzeuge
 
-`UnitsCoordinator` fragt **ÖÖLFV-Units** ab (mit Position, SYBOS-ID). Fehlt
+`UnitsCoordinator` fragt **OÖLFV-Units** ab (mit Position, SYBOS-ID). Fehlt
 `event:export`, schaltet er einmalig auf `/operations/units` um und fragt
-die ÖÖLFV nie wieder. Fehlen beide Permissions, werden Fahrzeuge abgeschaltet.
+die OÖLFV nie wieder. Fehlen beide Permissions, werden Fahrzeuge abgeschaltet.
 
-Kommen die Fahrzeuge aus der ÖÖLFV, prüft er `unit:read` trotzdem **einmal**
+Kommen die Fahrzeuge aus der OÖLFV, prüft er `unit:read` trotzdem **einmal**
 mit `/operations/units` (für den Diagnose-Sensor „Berechtigung unit:read“).
 Das Ergebnis liegt im `RequestTracker` und gilt bis zum HA-Neustart;
 scheitert die Prüfung (z. B. 429), frühestens nach 10 Minuten erneut
 (`UNIT_READ_RECHECK`). Ein 403 dabei erzeugt keinen Reparatur-Hinweis.
 
 Die Einsatzzeiten eines Fahrzeugs (alarmiert, ausgerückt, am Einsatzort …)
-stehen in der ÖÖLFV-Einsatzliste (`units` je Einsatz). Gesucht wird im
+stehen in der OÖLFV-Einsatzliste (`units` je Einsatz). Gesucht wird im
 neuesten offenen Einsatz, in dem das Fahrzeug vorkommt.
 
 **Neuladen innerhalb einer Minute:** Home Assistant lädt einen Eintrag u. a.
@@ -200,7 +203,7 @@ sendet.
 | Permission | fehlt → |
 |---|---|
 | `operation:read` | Einrichtung scheitert bzw. Reauth (Pflicht) |
-| `event:export` | ÖÖLFV aus, Fahrzeuge aus der Operations API, Hinweis `missing_event_export` |
+| `event:export` | OÖLFV aus, Fahrzeuge aus der Operations API, Hinweis `missing_event_export` |
 | `unit:read` (und kein `event:export`) | Fahrzeuge aus, Hinweis `missing_unit_read` |
 | `absence:manage` | Gerät „Abwesenheit“ wird nicht angelegt, Hinweis `missing_absence_manage` |
 
@@ -242,7 +245,7 @@ Nachweis: `tests/test_no_endless_retry.py`.
 2. Einsätze abfragen – **blockierend**, entscheidet über Erfolg.
 3. Abwesenheit abfragen (schnell) – ohne Permission kein Gerät.
 4. Plattformen laden.
-5. ÖÖLFV-Einsätze und Fahrzeuge als **Hintergrund-Aufgaben** – die
+5. OÖLFV-Einsätze und Fahrzeuge als **Hintergrund-Aufgaben** – die
    Einrichtung wartet nicht auf die langsame API.
 
 ## Updates von älteren Versionen

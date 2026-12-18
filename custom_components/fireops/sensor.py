@@ -265,7 +265,7 @@ UNIT_SENSORS: tuple[UnitSensorDescription, ...] = (
     ),
 )
 
-# Zeiten der Einheit im laufenden ÖÖLFV-Einsatz: (key, Feld, sichtbar?)
+# Zeiten der Einheit im laufenden OÖLFV-Einsatz: (key, Feld, sichtbar?)
 # Seit 0.6.0 alle standardmäßig aktiv (Wunsch des Besitzers).
 UNIT_EVENT_TIMES: tuple[tuple[str, str, bool], ...] = (
     ("unit_alerted", "alert_time", True),
@@ -298,7 +298,7 @@ class UnitSensor(FireOpsUnitEntity, SensorEntity):
 
 
 class UnitEventTimeSensor(FireOpsUnitEventEntity, SensorEntity):
-    """Zeitpunkt (alarmiert, ausgerückt …) im laufenden ÖÖLFV-Einsatz."""
+    """Zeitpunkt (alarmiert, ausgerückt …) im laufenden OÖLFV-Einsatz."""
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
@@ -317,7 +317,7 @@ class UnitEventTimeSensor(FireOpsUnitEventEntity, SensorEntity):
 
     @property
     def native_value(self) -> datetime | None:
-        """Zeit aus dem ÖÖLFV-Einsatz oder unbekannt, wenn kein Einsatz läuft."""
+        """Zeit aus dem OÖLFV-Einsatz oder unbekannt, wenn kein Einsatz läuft."""
         entry = self.event_entry
         return export_time(entry.get(self._field)) if entry else None
 
@@ -379,7 +379,7 @@ DATA_AGE_SENSORS: tuple[DataAgeDescription, ...] = (
 
 
 class DataAgeSensor(FireOpsServiceEntity, SensorEntity):
-    """Datenstand eines Datensatzes (Einsätze, ÖÖLFV-Einsätze, …)."""
+    """Datenstand eines Datensatzes (Einsätze, OÖLFV-Einsätze, …)."""
 
     entity_description: DataAgeDescription
     _attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -405,11 +405,11 @@ class DataAgeSensor(FireOpsServiceEntity, SensorEntity):
 
 
 # Anzeigenamen der Bereiche (Platzhalter `{api}` in den Entitätsnamen).
-# „ÖÖLFV-API“ = nur Einsatzdetails; die Fahrzeuge (aus der ÖÖLFV-API oder
+# „OÖLFV-API“ = nur Einsatzdetails; die Fahrzeuge (aus der OÖLFV-API oder
 # ersatzweise der Operations API) haben seit 0.5.1 einen eigenen Bereich.
 API_NAMES: dict[str, str] = {
     API_OPERATIONS: "Operations API",
-    API_EXPORT: "ÖÖLFV-API",
+    API_EXPORT: "OÖLFV-API",
     API_UNITS: "Fahrzeuge",
     API_USER: "User API",
     API_CREATE: "Einsatzanlage",

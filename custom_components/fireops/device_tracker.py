@@ -1,6 +1,6 @@
 """Position je Einheit (Fahrzeug, Florianstation) für die Karte.
 
-Die Position kommt aus der ÖÖLFV-Export-API (Permission `event:export`),
+Die Position kommt aus der OÖLFV-Export-API (Permission `event:export`),
 ersatzweise aus der Operations API.
 """
 
@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import FireOpsUnitEntity, async_track_units
+from .models import coordinate
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry, FireOpsRuntimeData
@@ -47,11 +48,9 @@ class UnitPosition(FireOpsUnitEntity, TrackerEntity):
     @property
     def latitude(self) -> float | None:
         """Breitengrad."""
-        value = self.unit.get("latitude")
-        return float(value) if isinstance(value, (int, float)) else None
+        return coordinate(self.unit.get("latitude"), 90)
 
     @property
     def longitude(self) -> float | None:
         """Längengrad."""
-        value = self.unit.get("longitude")
-        return float(value) if isinstance(value, (int, float)) else None
+        return coordinate(self.unit.get("longitude"), 180)

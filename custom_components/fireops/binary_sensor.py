@@ -128,7 +128,7 @@ class FlorianStationOccupiedSensor(FireOpsUnitEntity, BinarySensorEntity):
 def _unit_read(data: FireOpsRuntimeData) -> bool | None:
     if not data.units.operations_permitted:
         return False
-    # Kommen die Fahrzeuge aus der ÖÖLFV-API, wird unit:read nebenbei einmal
+    # Kommen die Fahrzeuge aus der OÖLFV-API, wird unit:read nebenbei einmal
     # geprüft; bis dahin (oder solange die Prüfung scheitert) unbekannt.
     return data.tracker.unit_read
 

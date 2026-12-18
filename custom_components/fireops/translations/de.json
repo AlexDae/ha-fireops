@@ -6,11 +6,13 @@
         "description": "So legst du den Token an:\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen (oben rechts auf deinen Namen → **API Tokens**).\n2. Unter **Token Name** einen Namen eintragen, z. B. `Home Assistant`.\n3. Unter **Berechtigungen** diese Häkchen setzen:\n   - `operation:read` – **Pflicht**: aktuelle und letzte Einsätze\n   - `event:export` – empfohlen: Adresse, Funkgruppe, alarmierte Einheiten, Fahrzeugpositionen (nur für Benutzer mit der FireOPS-Rolle `admin`, `command` oder `edge_device`)\n   - `unit:read` – Fahrzeugstatus, falls `event:export` nicht möglich ist\n   - `absence:manage` – optional: deine Abwesenheit anzeigen und schalten\n   - Alles andere **nicht** anhaken.\n4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.\n5. Token unten einfügen und **Absenden**.\n\nFehlt eine optionale Berechtigung, lässt die Integration den Teil weg und meldet es unter **Einstellungen → Reparaturen**.\n\n**Wichtig:** Die Abfrage-Limits gelten pro FireOPS-Benutzer-Account. Nutzt ein anderes Programm mit deinem Account dieselben Daten (z. B. ein älterer REST-Sensor mit eigenem Token), teilen sich beide das Limit.",
         "data": {
           "api_token": "API-Token",
+          "user_token": "Token für die Abwesenheit (optional)",
           "allow_create": "Einsatzanlage erlauben"
         },
         "data_description": {
           "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert.",
-          "allow_create": "⚠️ Erlaubt Automationen und Skripten, über die Aktion „FireOPS: Einsatz anlegen“ echte Einsätze in FireOPS anzulegen – inklusive Push-Benachrichtigung der Mannschaft. Standard: aus. Dafür ist im nächsten Schritt ein eigener Token nötig. Jederzeit in den Optionen abschaltbar."
+          "allow_create": "⚠️ Erlaubt Automationen und Skripten, über die Aktion „FireOPS: Einsatz anlegen“ echte Einsätze in FireOPS anzulegen – inklusive Push-Benachrichtigung der Mannschaft. Standard: aus. Dafür ist im nächsten Schritt ein eigener Token nötig. Jederzeit in den Optionen abschaltbar.",
+          "user_token": "Eigener Token für die User API, z. B. von deinem persönlichen Konto mit `absence:manage`. Die Abwesenheit gehört immer dem Benutzer des Tokens. Leer = der API-Token oben wird verwendet."
         }
       },
       "reauth_confirm": {
@@ -51,7 +53,9 @@
       "no_firedepartment": "Dem aktuellen Team des Benutzers ist keine Feuerwehr zugeordnet.",
       "rate_limited": "Zu viele Anfragen. Bitte ein paar Sekunden warten und erneut versuchen.",
       "cannot_connect": "Keine Verbindung zu FireOPS möglich.",
-      "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll."
+      "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll.",
+      "missing_absence_manage": "Dem Token fehlt die Permission absence:manage.",
+      "user_token_required": "Bitte den Token für die Abwesenheit eintragen."
     },
     "abort": {
       "already_configured": "Dieser Token ist bereits eingerichtet.",
@@ -65,21 +69,25 @@
         "title": "FireOPS-Optionen",
         "data": {
           "operations_interval": "Abfrage-Intervall Einsätze (Operations API)",
-          "export_interval": "Abfrage-Intervall Einsatzdetails (ÖÖLFV-API)",
+          "export_interval": "Abfrage-Intervall Einsatzdetails (OÖLFV-API)",
           "units_interval": "Abfrage-Intervall Fahrzeuge",
           "user_interval": "Abfrage-Intervall Abwesenheit (User API)",
           "absence_duration": "Dauer beim Einschalten der Abwesenheit",
           "allow_create": "Einsatzanlage erlauben",
-          "create_token": "Neuer Token für die Einsatzanlage (optional)"
+          "create_token": "Neuer Token für die Einsatzanlage (optional)",
+          "use_user_token": "Eigenen Token für die Abwesenheit verwenden",
+          "user_token": "Neuer Token für die Abwesenheit"
         },
         "data_description": {
           "operations_interval": "Aktive und letzte Einsätze – der Auslöser für Automationen. Limit: 1 Anfrage pro 5 Sekunden je Endpunkt. Minimum und Standard 6 s (mit Reserve).",
           "export_interval": "Adresse, Funkgruppe, alarmierte Einheiten usw. Limit: 12 Anfragen pro Minute. Minimum und Standard 6 s.",
-          "units_interval": "Status und Position der Fahrzeuge (ÖÖLFV-API, ohne event:export aus der Operations API). Limit: 1 Anfrage pro Minute. Minimum und Standard 62 s.",
+          "units_interval": "Status und Position der Fahrzeuge (OÖLFV-API, ohne event:export aus der Operations API). Limit: 1 Anfrage pro Minute. Minimum und Standard 62 s.",
           "user_interval": "Eigene Abwesenheit. Limit laut FireOPS: 60 Anfragen pro Minute. Minimum und Standard 2 s. Nach eigenen Änderungen wird sofort abgefragt.",
           "absence_duration": "Der Schalter „Abwesenheit“ setzt beim Einschalten eine Abwesenheit ab sofort für diese Anzahl Stunden (max. 720 = 30 Tage). Die FireOPS-API verlangt immer ein Ende.",
           "allow_create": "Aus = die Aktionen „Einsatz anlegen“ und „Einsatz beenden“ werden abgelehnt, ohne FireOPS zu fragen. Ausschalten löscht den gespeicherten Token der Einsatzanlage.",
-          "create_token": "Nur ausfüllen, um den Token der Einsatzanlage auszutauschen."
+          "create_token": "Nur ausfüllen, um den Token der Einsatzanlage auszutauschen.",
+          "use_user_token": "An = die Abwesenheit läuft über einen eigenen Token (User API). Aus = über den API-Token; ein gespeicherter eigener Token wird gelöscht.",
+          "user_token": "Nur ausfüllen, um ihn zu setzen oder auszutauschen."
         },
         "description": "Die Limits gelten pro FireOPS-Benutzer-Account. Fragen andere Programme mit demselben Account dieselben Daten ab (z. B. weitere Tokens), teilen sie sich das Limit – dann die Intervalle erhöhen."
       },
@@ -99,7 +107,9 @@
       "account_blocked": "Das FireOPS-Benutzerkonto ist gesperrt.",
       "rate_limited": "Zu viele Anfragen. Bitte ein paar Sekunden warten und erneut versuchen.",
       "cannot_connect": "Keine Verbindung zu FireOPS möglich.",
-      "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll."
+      "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll.",
+      "missing_absence_manage": "Dem Token fehlt die Permission absence:manage.",
+      "user_token_required": "Bitte den Token für die Abwesenheit eintragen."
     }
   },
   "device": {
@@ -288,7 +298,7 @@
         "name": "Datenstand Einsätze"
       },
       "data_export_events": {
-        "name": "Datenstand ÖÖLFV-Einsätze"
+        "name": "Datenstand OÖLFV-Einsätze"
       },
       "data_units": {
         "name": "Datenstand Fahrzeuge"
@@ -407,7 +417,7 @@
       "description": "Der API-Token hat weder die Permission `event:export` noch `unit:read`, daher werden keine Fahrzeuge angezeigt. Ergänze eine davon am Token in FireOPS und lade die Integration danach neu oder trage den Token unter „Neu konfigurieren“ erneut ein."
     },
     "missing_event_export": {
-      "title": "FireOPS: ÖÖLFV-Details nicht verfügbar",
+      "title": "FireOPS: OÖLFV-Details nicht verfügbar",
       "description": "Dem API-Token fehlt die Permission `event:export` (oder deine Rolle in FireOPS ist nicht admin, command oder edge_device). Adresse, Funkgruppe, alarmierte Einheiten, Fahrzeugzeiten und Fahrzeugpositionen fehlen deshalb. Ergänze die Permission in FireOPS und lade die Integration danach neu oder trage den Token unter „Neu konfigurieren“ erneut ein."
     },
     "missing_absence_manage": {

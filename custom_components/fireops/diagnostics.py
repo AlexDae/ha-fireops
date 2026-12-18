@@ -15,13 +15,14 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_API_TOKEN
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_CREATE_TOKEN
+from .const import CONF_CREATE_TOKEN, CONF_USER_TOKEN
 from .coordinator import FireOpsCoordinator
+from .models import coordinate
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry
 
-TO_REDACT = {CONF_API_TOKEN, CONF_CREATE_TOKEN}
+TO_REDACT = {CONF_API_TOKEN, CONF_CREATE_TOKEN, CONF_USER_TOKEN}
 
 
 def _coordinator(coordinator: FireOpsCoordinator[Any] | None) -> dict[str, Any]:
@@ -72,6 +73,17 @@ async def async_get_config_entry_diagnostics(
             "from_export": data.units.export_permitted,
             "operations_permitted": data.units.operations_permitted,
             "count": len(units),
+            # Ohne Inhalte: nur, wie viele Fahrzeuge eine Position liefern
+            # und in welcher Form (Zahl/Text/leer) – zur Fehlersuche.
+            "with_position": sum(
+                1
+                for unit in units.values()
+                if coordinate(unit.get("latitude"), 90) is not None
+                and coordinate(unit.get("longitude"), 180) is not None
+            ),
+            "latitude_types": sorted(
+                {type(unit.get("latitude")).__name__ for unit in units.values()}
+            ),
         },
         "absence": _coordinator(data.absence),
         "create": {

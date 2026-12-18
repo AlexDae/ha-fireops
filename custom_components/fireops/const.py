@@ -54,8 +54,8 @@ PERMISSION_ABSENCE_MANAGE: Final = "absence_manage"
 # |----------------|---------------------------------|------------------|
 # | Operations API | /operations/active, /last       | je 1 / 5 s       |
 # | Operations API | /operations/units               | 1 / Minute       |
-# | ÖÖLFV-API      | /ooelfv/export/events           | 12 / Minute      |
-# | ÖÖLFV-API      | /ooelfv/export/units            | 1 / Minute       |
+# | OÖLFV-API      | /ooelfv/export/events           | 12 / Minute      |
+# | OÖLFV-API      | /ooelfv/export/units            | 1 / Minute       |
 # | User API       | /user/absence                   | 100 / Minute     |
 CONF_OPERATIONS_INTERVAL: Final = "operations_interval"
 CONF_EXPORT_INTERVAL: Final = "export_interval"
@@ -124,7 +124,7 @@ API_PREFIXES: Final[dict[str, str]] = {
 }
 ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_UNITS, API_USER, API_CREATE)
 
-# `unit:read` wird einmal geprüft, auch wenn die Fahrzeuge aus der ÖÖLFV
+# `unit:read` wird einmal geprüft, auch wenn die Fahrzeuge aus der OÖLFV
 # kommen (Diagnose). Scheitert die Prüfung (z. B. Rate Limit), frühestens
 # nach dieser Zeit erneut.
 UNIT_READ_RECHECK: Final = timedelta(minutes=10)
@@ -142,7 +142,7 @@ STALE_UNIT_AFTER: Final = timedelta(days=7)
 # „nicht verfügbar“. Verbindungsfehler machen sie sofort „nicht verfügbar“.
 STALE_DATA_LIMIT: Final = timedelta(minutes=5)
 
-# Zeitüberschreitungen. Die ÖÖLFV-Export-API antwortet oft langsam.
+# Zeitüberschreitungen. Die OÖLFV-Export-API antwortet oft langsam.
 REQUEST_TIMEOUT: Final = timedelta(seconds=15)
 EXPORT_REQUEST_TIMEOUT: Final = timedelta(seconds=60)
 
@@ -151,7 +151,7 @@ EXPORT_REQUEST_TIMEOUT: Final = timedelta(seconds=60)
 # Wartezeiten übernimmt der Coordinator (nächste Abfrage nach Retry-After).
 MAX_RETRY_AFTER: Final = 10
 
-# Die ÖÖLFV-API liefert Zeiten ohne Zeitzone; sie sind österreichische Zeit.
+# Die OÖLFV-API liefert Zeiten ohne Zeitzone; sie sind österreichische Zeit.
 EXPORT_TIME_ZONE: Final = "Europe/Vienna"
 
 # ----------------------------------------------------------------------
@@ -191,6 +191,12 @@ MAX_STATE_LENGTH: Final = 255
 # Option „Einsatzanlage erlauben“ (Standard aus) und der eigene Token dafür
 # (nur `operation:create`). Der Token liegt in `entry.data`.
 CONF_ALLOW_CREATE: Final = "allow_create"
+# Optionaler eigener Token für die User API (Abwesenheit). Die Abwesenheit
+# gehört immer dem Benutzer des Tokens – mit diesem Token ist es die
+# Abwesenheit dieser Person, auch wenn der Haupt-Token einem anderen Konto
+# gehört (z. B. einem Dienstkonto). Liegt in `entry.data`.
+CONF_USER_TOKEN: Final = "user_token"
+CONF_USE_USER_TOKEN: Final = "use_user_token"
 CONF_CREATE_TOKEN: Final = "create_token"
 
 # Erlaubte Kombinationen laut OpenAPI (`tycod` -> `sub_tycod`).

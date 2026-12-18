@@ -3,7 +3,7 @@
 | Coordinator              | Endpunkte                                     | Intervall (Standard)        | Permission |
 |--------------------------|-----------------------------------------------|-----------------------------|------------|
 | OperationsCoordinator    | /operations/active + /operations/last         | Operations API (5 s)        | operation:read (Pflicht) |
-| ExportEventsCoordinator  | /ooelfv/export/events                         | ÖÖLFV-API (5 s)             | event:export |
+| ExportEventsCoordinator  | /ooelfv/export/events                         | OÖLFV-API (5 s)             | event:export |
 | UnitsCoordinator         | /ooelfv/export/units, sonst /operations/units | wie Quell-API, mind. 60 s   | event:export bzw. unit:read |
 | AbsenceCoordinator       | /user/absence                                 | User API (1 s)              | absence:manage |
 
@@ -284,12 +284,12 @@ class OperationsCoordinator(FireOpsCoordinator[OperationsData]):
 
 
 # ----------------------------------------------------------------------
-# ÖÖLFV-Einsätze
+# OÖLFV-Einsätze
 # ----------------------------------------------------------------------
 
 
 class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
-    """Einsatzdetails aus der ÖÖLFV-Export-API (langsam, optional)."""
+    """Einsatzdetails aus der OÖLFV-Export-API (langsam, optional)."""
 
     def __init__(
         self,
@@ -298,7 +298,7 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
         client: FireOpsClient,
         tracker: RequestTracker,
     ) -> None:
-        """Coordinator mit dem Intervall der ÖÖLFV-API anlegen."""
+        """Coordinator mit dem Intervall der OÖLFV-API anlegen."""
         super().__init__(
             hass,
             entry,
@@ -340,7 +340,7 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
 
 
 class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
-    """Fahrzeuge: bevorzugt aus der ÖÖLFV-API (mit Position), sonst Operations API."""
+    """Fahrzeuge: bevorzugt aus der OÖLFV-API (mit Position), sonst Operations API."""
 
     def __init__(
         self,
@@ -386,7 +386,7 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         return self.export_permitted or self.operations_permitted
 
     async def _async_check_unit_read(self) -> None:
-        """`unit:read` prüfen, obwohl die Fahrzeuge aus der ÖÖLFV kommen.
+        """`unit:read` prüfen, obwohl die Fahrzeuge aus der OÖLFV kommen.
 
         Nur für den Diagnose-Sensor „Berechtigung unit:read“ und als Wissen für
         den Fall, dass `event:export` später wegfällt. Eine einzige Anfrage an

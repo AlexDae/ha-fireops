@@ -5,16 +5,17 @@ oder Tokens. Der FireOPS-Token wird nur im Einrichtungsdialog von Home
 Assistant eingegeben und von Home Assistant selbst gespeichert
 (`/config/.storage/core.config_entries`), nicht in diesem Code.
 
-## Zwei Tokens (seit 0.6.0)
+## Bis zu drei Tokens (seit 0.6.0/0.7.0)
 
 | Token | Permissions | Wofür |
 |---|---|---|
 | normaler Token | `operation:read`, optional `unit:read`, `event:export`, `absence:manage` | alles Lesende und die Abwesenheit |
+| Token für die Abwesenheit (optional, seit 0.7.0) | `absence:manage` | Abwesenheit des Token-Benutzers, wenn der normale Token einem anderen Konto gehört |
 | Token der Einsatzanlage (optional) | **nur** `operation:create` | Einsätze anlegen und beenden |
 
-Der zweite Token liegt nur bei erlaubter Einsatzanlage in Home Assistant
-(`entry.data["create_token"]`); Ausschalten in den Optionen löscht ihn. In
-der Diagnose-Datei sind beide geschwärzt. So kann der normale Token keine
+Die Zusatz-Tokens liegen nur, wenn gesetzt, in Home Assistant
+(`entry.data["user_token"]`, `entry.data["create_token"]`); Ausschalten in
+den Optionen löscht sie. In der Diagnose-Datei sind alle geschwärzt. So kann der normale Token keine
 Alarmierung auslösen, und die Einsatzanlage lässt sich in FireOPS unabhängig
 sperren (Token löschen).
 

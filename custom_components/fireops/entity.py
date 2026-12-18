@@ -45,7 +45,7 @@ class FireOpsOperationEntity(CoordinatorEntity[OperationsCoordinator]):
     """Entität an „Aktueller Einsatz“ oder „Letzter Einsatz“.
 
     Hört auf drei Coordinators: Einsätze (bestimmt, welcher Einsatz),
-    ÖÖLFV-Einsätze (Details) und Fahrzeuge (Rufnamen der Einheiten).
+    OÖLFV-Einsätze (Details) und Fahrzeuge (Rufnamen der Einheiten).
     """
 
     _attr_has_entity_name = True
@@ -67,7 +67,7 @@ class FireOpsOperationEntity(CoordinatorEntity[OperationsCoordinator]):
         )
 
     async def async_added_to_hass(self) -> None:
-        """Zusätzlich auf ÖÖLFV-Einsätze und Fahrzeuge hören."""
+        """Zusätzlich auf OÖLFV-Einsätze und Fahrzeuge hören."""
         await super().async_added_to_hass()
         for coordinator in (self._runtime.export_events, self._runtime.units):
             self.async_on_remove(
@@ -125,10 +125,10 @@ class FireOpsUnitEntity(CoordinatorEntity[UnitsCoordinator]):
 
 
 class FireOpsUnitEventEntity(FireOpsUnitEntity):
-    """Fahrzeug-Entität mit Werten aus dem laufenden ÖÖLFV-Einsatz (Zeiten)."""
+    """Fahrzeug-Entität mit Werten aus dem laufenden OÖLFV-Einsatz (Zeiten)."""
 
     async def async_added_to_hass(self) -> None:
-        """Zusätzlich auf ÖÖLFV-Einsätze hören."""
+        """Zusätzlich auf OÖLFV-Einsätze hören."""
         await super().async_added_to_hass()
         self.async_on_remove(
             self._runtime.export_events.async_add_listener(
@@ -138,12 +138,12 @@ class FireOpsUnitEventEntity(FireOpsUnitEntity):
 
     @property
     def event_entry(self) -> dict[str, Any] | None:
-        """Eintrag dieser Einheit im laufenden ÖÖLFV-Einsatz."""
+        """Eintrag dieser Einheit im laufenden OÖLFV-Einsatz."""
         return unit_event_entry(self.unit_key, self._runtime.export_events.events)
 
     @property
     def available(self) -> bool:
-        """Nur mit ÖÖLFV-Daten (Permission `event:export`)."""
+        """Nur mit OÖLFV-Daten (Permission `event:export`)."""
         return super().available and self._runtime.export_events.permitted
 
 

@@ -1,10 +1,10 @@
-"""Datenmodell: Einsätze aus Operations API und ÖÖLFV-Export zusammenführen.
+"""Datenmodell: Einsätze aus Operations API und OÖLFV-Export zusammenführen.
 
 Begriffe:
 - **Operations-Einsatz**: Eintrag aus `/operations/active` bzw.
   `/operations/last` (schnell, Feldnamen wie `OperationEvent`).
 - **Export-Einsatz**: Eintrag aus `/ooelfv/export/events` (langsam, mehr
-  Details, Feldnamen wie die ÖÖLFV-API, Zeiten ohne Zeitzone).
+  Details, Feldnamen wie die OÖLFV-API, Zeiten ohne Zeitzone).
 
 Die Operations API bestimmt, welche Einsätze es gibt und welcher „aktuell“
 bzw. „letzter“ ist. Der passende Export-Einsatz liefert zusätzliche Details.
@@ -32,7 +32,7 @@ _OLDEST = datetime.min.replace(tzinfo=UTC)
 def parse_datetime(value: Any, default_tz: str | None = None) -> datetime | None:
     """Zeitstempel der API in einen Zeitpunkt mit Zeitzone umwandeln.
 
-    Zeiten ohne Zeitzone bekommen `default_tz` (ÖÖLFV: Europe/Vienna),
+    Zeiten ohne Zeitzone bekommen `default_tz` (OÖLFV: Europe/Vienna),
     sonst die Zeitzone von Home Assistant.
     """
     if not isinstance(value, str) or not value.strip():
@@ -47,8 +47,30 @@ def parse_datetime(value: Any, default_tz: str | None = None) -> datetime | None
 
 
 def export_time(value: Any) -> datetime | None:
-    """Zeit aus der ÖÖLFV-API (ohne Zeitzone = österreichische Zeit)."""
+    """Zeit aus der OÖLFV-API (ohne Zeitzone = österreichische Zeit)."""
     return parse_datetime(value, EXPORT_TIME_ZONE)
+
+
+def coordinate(value: Any, limit: float) -> float | None:
+    """Koordinate aus Zahl ODER Text („48.31“, „48,31“) lesen.
+
+    Laut OpenAPI sind Koordinaten Zahlen; geliefert werden sie teils als Text
+    (bis 0.6.1 führte das zu „unbekannt“ beim device_tracker). Außerhalb des
+    Wertebereichs oder genau 0 (= keine Position) -> None.
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip().replace(",", ".")
+        if not value:
+            return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number == 0 or not -limit <= number <= limit:
+        return None
+    return number
 
 
 def text(value: Any) -> str | None:
@@ -67,7 +89,7 @@ def first_text(*values: Any) -> str | None:
 
 
 def flatten(container: Any, key: str) -> list[dict[str, Any]]:
-    """ÖÖLFV-Verschachtelung `[{"unit": [ ... ]}]` zu einer flachen Liste."""
+    """OÖLFV-Verschachtelung `[{"unit": [ ... ]}]` zu einer flachen Liste."""
     result: list[dict[str, Any]] = []
     if isinstance(container, dict):
         container = [container]
@@ -155,7 +177,7 @@ class OperationsData:
 def match_export_event(
     operation: dict[str, Any], export_events: list[dict[str, Any]]
 ) -> dict[str, Any] | None:
-    """Passenden ÖÖLFV-Einsatz zu einem Operations-Einsatz finden."""
+    """Passenden OÖLFV-Einsatz zu einem Operations-Einsatz finden."""
     num = text(operation.get("num_1"))
     eid = operation.get("eid")
     for event in export_events:
@@ -173,7 +195,7 @@ class OperationView:
     """Ein Einsatz mit allen Werten für die Sensoren.
 
     `op` stammt aus der Operations API, `export` (falls gefunden) aus der
-    ÖÖLFV-API. Jede Eigenschaft liefert None, wenn der Wert fehlt.
+    OÖLFV-API. Jede Eigenschaft liefert None, wenn der Wert fehlt.
     """
 
     op: dict[str, Any]
@@ -261,15 +283,15 @@ class OperationView:
     @property
     def latitude(self) -> float | None:
         for value in (self.op.get("latitude"), self._x("latitude")):
-            if isinstance(value, (int, float)):
-                return float(value)
+            if (number := coordinate(value, 90)) is not None:
+                return number
         return None
 
     @property
     def longitude(self) -> float | None:
         for value in (self.op.get("longitude"), self._x("longitude")):
-            if isinstance(value, (int, float)):
-                return float(value)
+            if (number := coordinate(value, 180)) is not None:
+                return number
         return None
 
     @property
@@ -412,7 +434,7 @@ def unit_event_entry(
 ) -> dict[str, Any] | None:
     """Zeiten (alarmiert, ausgerückt …) dieser Einheit im laufenden Einsatz.
 
-    Gesucht wird im neuesten offenen ÖÖLFV-Einsatz, in dem die Einheit
+    Gesucht wird im neuesten offenen OÖLFV-Einsatz, in dem die Einheit
     vorkommt. Ist sie dort schon wieder frei, steht das in `free_time`.
     """
     open_events = [e for e in export_events if not text(e.get("free_time"))]

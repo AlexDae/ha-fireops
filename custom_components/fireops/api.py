@@ -2,7 +2,7 @@
 
 Ein Client-Objekt gehört zu genau einem Token. Seit 0.4.0 nutzt die
 Integration einen einzigen Token für alle drei APIs (Operations API,
-ÖÖLFV-Export-API, User API); welche Teile funktionieren, hängt von den
+OÖLFV-Export-API, User API); welche Teile funktionieren, hängt von den
 Permissions des Tokens ab.
 
 Der Client übersetzt HTTP-Fehler in eigene Ausnahmen, damit der Rest der
@@ -140,15 +140,15 @@ class FireOpsClient:
         return await self._get_list(ENDPOINT_UNITS)
 
     # ------------------------------------------------------------------
-    # ÖÖLFV-Export-API (langsam, daher eigene Zeitüberschreitung)
+    # OÖLFV-Export-API (langsam, daher eigene Zeitüberschreitung)
     # ------------------------------------------------------------------
 
     async def async_get_export_events(self) -> list[dict[str, Any]]:
-        """Offene und bis 3 Tage alte Einsätze, Feldnamen wie ÖÖLFV. `event:export`."""
+        """Offene und bis 3 Tage alte Einsätze, Feldnamen wie OÖLFV. `event:export`."""
         return await self._get_wrapped_list(ENDPOINT_EXPORT_EVENTS, "event")
 
     async def async_get_export_units(self) -> list[dict[str, Any]]:
-        """Fahrzeuge inkl. Position, Feldnamen wie ÖÖLFV. `event:export`."""
+        """Fahrzeuge inkl. Position, Feldnamen wie OÖLFV. `event:export`."""
         return await self._get_wrapped_list(ENDPOINT_EXPORT_UNITS, "unit")
 
     # ------------------------------------------------------------------
@@ -230,7 +230,7 @@ class FireOpsClient:
         return [item for item in data if isinstance(item, dict)]
 
     async def _get_wrapped_list(self, path: str, key: str) -> list[dict[str, Any]]:
-        """GET auf einen ÖÖLFV-Endpunkt: Antwort `{"<key>": [ ... ]}`."""
+        """GET auf einen OÖLFV-Endpunkt: Antwort `{"<key>": [ ... ]}`."""
         try:
             data = await self._get_with_retry(
                 path, EXPORT_REQUEST_TIMEOUT.total_seconds()

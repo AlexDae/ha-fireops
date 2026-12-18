@@ -9,7 +9,7 @@ Ein Token, bis zu vier Datenquellen (siehe coordinator.py). Ablauf beim Start:
 2. Abwesenheit abfragen (schnell). Fehlt `absence:manage`, wird das Gerät
    „Abwesenheit“ nicht angelegt.
 3. Plattformen laden.
-4. ÖÖLFV-Einsätze und Fahrzeuge im Hintergrund holen – die ÖÖLFV-API ist
+4. OÖLFV-Einsätze und Fahrzeuge im Hintergrund holen – die OÖLFV-API ist
    langsam, die Einrichtung wartet nicht darauf. Fahrzeug-Geräte entstehen,
    sobald Daten da sind.
 
@@ -38,6 +38,7 @@ from .const import (
     CONF_ALLOW_CREATE,
     CONF_CREATE_TOKEN,
     CONF_OPERATIONS_INTERVAL,
+    CONF_USER_TOKEN,
     DOMAIN,
     LEGACY_CONF_SCAN_INTERVAL,
     LEGACY_CONF_USER_API_TOKEN,
@@ -128,7 +129,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
     operations = OperationsCoordinator(hass, entry, client, tracker)
     await operations.async_config_entry_first_refresh()
 
-    absence_check = AbsenceCoordinator(hass, entry, client, tracker)
+    # Abwesenheit: eigener Token (User API), falls gesetzt – die Abwesenheit
+    # gehört dem Benutzer des Tokens.
+    absence_client = client
+    if user_token := entry.data.get(CONF_USER_TOKEN):
+        absence_client = FireOpsClient(
+            async_get_clientsession(hass), user_token, tracker=tracker
+        )
+    absence_check = AbsenceCoordinator(hass, entry, absence_client, tracker)
     await absence_check.async_refresh()
     absence = absence_check if absence_check.permitted else None
 
@@ -163,7 +171,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Langsame ÖÖLFV-API im Hintergrund – blockiert die Einrichtung nicht.
+    # Langsame OÖLFV-API im Hintergrund – blockiert die Einrichtung nicht.
     entry.async_create_background_task(
         hass, export_events.async_refresh(), f"{DOMAIN}_export_events_first_refresh"
     )

@@ -46,7 +46,7 @@ Jeder Wert ist ein **eigener Sensor** – es gibt keine Daten in Attributen.
 | API | Wofür | Permission am Token |
 |---|---|---|
 | Operations API | aktive und letzte Einsätze (schnell, Auslöser) | `operation:read` – **Pflicht** |
-| ÖÖLFV-Export-API | Einsatzdetails, alarmierte Einheiten, Fahrzeugzeiten, **Fahrzeugpositionen** (langsam) | `event:export` – optional |
+| OÖLFV-Export-API | Einsatzdetails, alarmierte Einheiten, Fahrzeugzeiten, **Fahrzeugpositionen** (langsam) | `event:export` – optional |
 | Operations API (Einheiten) | Fahrzeuge, falls `event:export` fehlt | `unit:read` – optional |
 | User API | eigene Abwesenheit | `absence:manage` – optional |
 
@@ -90,31 +90,31 @@ bei „Letzter Einsatz“ beginnt sie mit `…letzter_einsatz_…`):
 | `sensor.aktueller_einsatz_alarmstufe` | 0–3 | beide | ● |
 | `binary_sensor.aktueller_einsatz_ubung` | Übung ja/nein | beide | ● |
 | `sensor.aktueller_einsatz_gemeinde` | Gemeinde | beide | ● |
-| `sensor.aktueller_einsatz_adresse` | Straße und Hausnummer | ÖÖLFV, sonst Operations | ● |
+| `sensor.aktueller_einsatz_adresse` | Straße und Hausnummer | OÖLFV, sonst Operations | ● |
 | `sensor.aktueller_einsatz_ortsinfo` | z. B. „Erdgeschoß“ | beide | ● |
 | `geo_location.aktueller_einsatz_einsatzort` | Einsatzort auf der Karte, Zustand = Entfernung von zu Hause in km | beide | ● |
-| `sensor.aktueller_einsatz_funkgruppe` | Funkgruppe | ÖÖLFV | ● |
+| `sensor.aktueller_einsatz_funkgruppe` | Funkgruppe | OÖLFV | ● |
 | `sensor.aktueller_einsatz_alarmierung` | Zeitpunkt der Alarmierung | beide | ● |
-| `sensor.aktueller_einsatz_alarmierte_einheiten` | z. B. „TANK, KDOF, Nachbarort“ – eigene Fahrzeuge mit Rufnamen | ÖÖLFV | ● |
+| `sensor.aktueller_einsatz_alarmierte_einheiten` | z. B. „TANK, KDOF, Nachbarort“ – eigene Fahrzeuge mit Rufnamen | OÖLFV | ● |
 | `binary_sensor.letzter_einsatz_offen` | läuft noch (nur „Letzter Einsatz“) | Operations | ● |
 | `sensor.letzter_einsatz_einsatzende` | Ende (nur „Letzter Einsatz“) | beide | ● |
 | `sensor.letzter_einsatz_dauer` | Dauer in Minuten (nur „Letzter Einsatz“) | beide | ● |
-| `…_prioritat` | Priorität | ÖÖLFV | ● |
+| `…_prioritat` | Priorität | OÖLFV | ● |
 | `…_kategorie` | BRAND, TECHNISCH … | Operations | ● |
-| `…_postleitzahl` | PLZ | ÖÖLFV | ● |
+| `…_postleitzahl` | PLZ | OÖLFV | ● |
 | `…_beteiligte` | beteiligte Person/Objekt | beide | ● |
 | `…_einsatz_angelegt` | Zeitpunkt der Anlage | beide | ● |
-| `…_sirenenprogramm` | z. B. „FEUER“ | ÖÖLFV | ● |
-| `…_letzte_massnahme` | z. B. „Polizei verständigen – ERLEDIGT“ | ÖÖLFV | ● |
-| `…_offene_massnahmen` | Anzahl nicht erledigter Maßnahmen | ÖÖLFV | ● |
-| `…_anrufquelle` | z. B. „122“ | ÖÖLFV | ● |
-| `…_anzahl_einheiten` | Anzahl alarmierter Einheiten | ÖÖLFV | ● |
-| `…_einsatzstelle` | Einsatzstelle/ESZ | ÖÖLFV | ⚙ |
+| `…_sirenenprogramm` | z. B. „FEUER“ | OÖLFV | ● |
+| `…_letzte_massnahme` | z. B. „Polizei verständigen – ERLEDIGT“ | OÖLFV | ● |
+| `…_offene_massnahmen` | Anzahl nicht erledigter Maßnahmen | OÖLFV | ● |
+| `…_anrufquelle` | z. B. „122“ | OÖLFV | ● |
+| `…_anzahl_einheiten` | Anzahl alarmierter Einheiten | OÖLFV | ● |
+| `…_einsatzstelle` | Einsatzstelle/ESZ | OÖLFV | ⚙ |
 
 **Ein dritter gleichzeitiger Einsatz** wird nur in „Aktive Einsätze“
 mitgezählt.
 
-**ÖÖLFV-Details** gibt es nur für Einsätze, die die ÖÖLFV-API kennt:
+**OÖLFV-Details** gibt es nur für Einsätze, die die OÖLFV-API kennt:
 laufende und bis zu 3 Tage alte. Zugeordnet wird über die Einsatznummer.
 
 ### Ein Gerät je Fahrzeug bzw. Einheit
@@ -124,16 +124,16 @@ Beispiel für „TANK“:
 
 | Entität | Inhalt | |
 |---|---|---|
-| `device_tracker.tank_position` | Position auf der Karte (ÖÖLFV) | ● |
+| `device_tracker.tank_position` | Position auf der Karte (OÖLFV). `unbekannt`, wenn FireOPS für das Fahrzeug keine Position liefert (die Diagnose-Datei zeigt unter `units.with_position`, wie viele eine haben) | ● |
 | `sensor.tank_status` | Statuscode, z. B. `FW`, `AU`, `AE` | ● |
 | `sensor.tank_status_klartext` | z. B. „Ausgerückt“ | ● |
 | `sensor.tank_aktueller_einsatz` | Einsatznummer, falls zugeordnet | ● |
-| `sensor.tank_alarmiert_um` | im laufenden Einsatz (ÖÖLFV) | ● |
-| `sensor.tank_ausgeruckt_um` | im laufenden Einsatz (ÖÖLFV) | ● |
-| `sensor.tank_am_einsatzort_um` | im laufenden Einsatz (ÖÖLFV) | ● |
+| `sensor.tank_alarmiert_um` | im laufenden Einsatz (OÖLFV) | ● |
+| `sensor.tank_ausgeruckt_um` | im laufenden Einsatz (OÖLFV) | ● |
+| `sensor.tank_am_einsatzort_um` | im laufenden Einsatz (OÖLFV) | ● |
 | `binary_sensor.<name>_florianstation_besetzt` | nur bei Florianstationen | ● |
-| `sensor.tank_ubernommen_um` | im laufenden Einsatz (ÖÖLFV) | ● |
-| `sensor.tank_einsatzbereit_um` | wieder frei (ÖÖLFV) | ● |
+| `sensor.tank_ubernommen_um` | im laufenden Einsatz (OÖLFV) | ● |
+| `sensor.tank_einsatzbereit_um` | wieder frei (OÖLFV) | ● |
 | `sensor.tank_letzte_statusanderung` | Zeitpunkt | ● |
 | `sensor.tank_funkgruppe` | aktuelle Funkgruppe | ● |
 | `sensor.tank_fahrzeugtyp` | z. B. „TLF-2“ | ⚙ |
@@ -147,6 +147,12 @@ nichts gelöscht). Früher geht es von Hand über **Gerät → ⋮ → Löschen*
 Kommt ein entferntes Fahrzeug wieder, wird es neu angelegt.
 
 ### Gerät „Abwesenheit“ (Permission `absence:manage`)
+
+Die Abwesenheit gehört immer dem **Benutzer des Tokens**. Gehört der
+API-Token nicht dir (z. B. einem Dienstkonto der Feuerwehr), trag bei der
+Einrichtung oder unter **Konfigurieren** einen **eigenen Token für die
+Abwesenheit** ein (dein persönliches Konto, `absence:manage`). Dann läuft nur
+die Abwesenheit darüber, alles andere weiter über den API-Token.
 
 | Entität | Inhalt |
 |---|---|
@@ -199,12 +205,12 @@ Einsatz-Entitäten gerade „nicht verfügbar“ sind.
 | Entität | Datensatz (API) |
 |---|---|
 | ● `sensor.fireops_datenstand_einsatze` | aktive + letzte Einsätze (Operations API) |
-| ● `sensor.fireops_datenstand_oolfv_einsatze` | Einsatzdetails (ÖÖLFV-API); „nicht verfügbar“ ohne `event:export` |
-| ● `sensor.fireops_datenstand_fahrzeuge` | Fahrzeuge (ÖÖLFV-API, sonst Operations API) |
+| ● `sensor.fireops_datenstand_oolfv_einsatze` | Einsatzdetails (OÖLFV-API); „nicht verfügbar“ ohne `event:export` |
+| ● `sensor.fireops_datenstand_fahrzeuge` | Fahrzeuge (OÖLFV-API, sonst Operations API) |
 | ● `sensor.fireops_datenstand_abwesenheit` | Abwesenheit (User API); nur mit `absence:manage` |
 
 **Je Bereich** – `operations_api` (Einsätze), `oolfv_api` (Einsatzdetails),
-`fahrzeuge` (Fahrzeuge aus ÖÖLFV- oder Operations API), `user_api`
+`fahrzeuge` (Fahrzeuge aus OÖLFV- oder Operations API), `user_api`
 (Abwesenheit) –, z. B.
 `sensor.fireops_operations_api_status`. Zähler laufen seit dem letzten Start
 von Home Assistant:
@@ -231,8 +237,8 @@ deaktiviert (siehe [Datenschutz und Datenbank](#datenschutz)).
 | Entität | Hinweis |
 |---|---|
 | ● `binary_sensor.fireops_berechtigung_operation_read` | Pflicht, immer `an` |
-| ● `binary_sensor.fireops_berechtigung_event_export` | `unbekannt` bis zur ersten ÖÖLFV-Antwort |
-| ● `binary_sensor.fireops_berechtigung_unit_read` | Kommen die Fahrzeuge aus der ÖÖLFV-API, wird `unit:read` nach dem Start mit **einer** Anfrage geprüft; bis dahin `unbekannt`. Scheitert die Prüfung (z. B. Rate Limit), neuer Versuch nach 10 Minuten |
+| ● `binary_sensor.fireops_berechtigung_event_export` | `unbekannt` bis zur ersten OÖLFV-Antwort |
+| ● `binary_sensor.fireops_berechtigung_unit_read` | Kommen die Fahrzeuge aus der OÖLFV-API, wird `unit:read` nach dem Start mit **einer** Anfrage geprüft; bis dahin `unbekannt`. Scheitert die Prüfung (z. B. Rate Limit), neuer Versuch nach 10 Minuten |
 | ● `binary_sensor.fireops_berechtigung_absence_manage` | |
 
 **Einsatzanlage** (nur wenn erlaubt, siehe [Einsatzanlage](#einsatzanlage)):
@@ -398,8 +404,9 @@ Dieselbe Anleitung steht auch im Einrichtungsdialog.
 4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.
 5. In Home Assistant einfügen (siehe [Einrichtung](#einrichtung)).
 
-Der Token muss von **deinem** Konto stammen, denn die Abwesenheit gehört
-immer dem Token-Besitzer.
+Die Abwesenheit gehört immer dem Benutzer des Tokens. Stammt der API-Token
+nicht von deinem Konto, gib bei der Einrichtung zusätzlich einen **Token für
+die Abwesenheit** an (dein Konto, nur `absence:manage`).
 
 > **Ein Token reicht – mehrere bringen nichts.** Die Rate Limits gelten
 > laut FireOPS **pro Benutzer-Account**, nicht pro Token. Fragt ein anderes
@@ -459,8 +466,8 @@ Neuer Token: **⋮ → Neu konfigurieren**.
 1. **Einstellungen → Geräte & Dienste → Integration hinzufügen**
 2. Nach **FireOPS (unofficial)** suchen
 3. Der Dialog erklärt Schritt für Schritt, wie der Token angelegt wird
-   (siehe [API-Token anlegen](#api-token-anlegen)). Token einfügen →
-   **Absenden**
+   (siehe [API-Token anlegen](#api-token-anlegen)). Token einfügen –
+   optional einen eigenen **Token für die Abwesenheit** – → **Absenden**
 4. Optional: **„Einsatzanlage erlauben“** anhaken – dann folgt ein Schritt für
    den eigenen Token der Einsatzanlage (siehe [Einsatzanlage](#einsatzanlage)).
    Standard: aus.
@@ -478,14 +485,14 @@ Meldungen:
 | Keine Verbindung | Internet/DNS von Home Assistant prüfen |
 
 Die optionalen Permissions prüft die Integration **nach** der Einrichtung
-selbst. Fahrzeuge und ÖÖLFV-Daten erscheinen nach wenigen Sekunden bis etwa
-einer Minute – die ÖÖLFV-API ist langsam.
+selbst. Fahrzeuge und OÖLFV-Daten erscheinen nach wenigen Sekunden bis etwa
+einer Minute – die OÖLFV-API ist langsam.
 
 ### Reparatur-Hinweise
 
 | Hinweis | Ursache | Lösung |
 |---|---|---|
-| ÖÖLFV-Details nicht verfügbar | `event:export` fehlt oder deine Rolle reicht nicht | Permission ergänzen, dann Integration neu laden |
+| OÖLFV-Details nicht verfügbar | `event:export` fehlt oder deine Rolle reicht nicht | Permission ergänzen, dann Integration neu laden |
 | Fahrzeuge nicht verfügbar | weder `event:export` noch `unit:read` | eine davon ergänzen |
 | Abwesenheit nicht verfügbar | `absence:manage` fehlt | Permission ergänzen |
 
@@ -502,20 +509,24 @@ Je Bereich ein **Abfrage-Intervall**. Standard ist das Rate Limit plus etwa
 abgefragt); kürzere Werte als das Minimum sind nicht möglich (auch
 gespeicherte ältere Werte werden angehoben).
 
-Außerdem: **Einsatzanlage erlauben** (Häkchen, Standard aus) und – wenn an –
-optional ein neuer Token für die Einsatzanlage. Ausschalten löscht den
-gespeicherten Token der Einsatzanlage.
+Außerdem:
+
+- **Eigenen Token für die Abwesenheit verwenden** (Häkchen) und den Token
+  dazu – setzen, austauschen; Häkchen weg löscht ihn.
+- **Einsatzanlage erlauben** (Häkchen, Standard aus) und – wenn an –
+  optional ein neuer Token für die Einsatzanlage. Ausschalten löscht den
+  gespeicherten Token der Einsatzanlage.
 
 | Option | Standard | Endpunkt | Limit |
 |---|---|---|---|
 | Abfrage-Intervall Einsätze (Operations API) | 6 s | `/operations/active` + `/operations/last` | je 1 Anfrage / 5 s |
-| Abfrage-Intervall Einsatzdetails (ÖÖLFV-API) | 6 s | `/ooelfv/export/events` | 12 / Minute |
+| Abfrage-Intervall Einsatzdetails (OÖLFV-API) | 6 s | `/ooelfv/export/events` | 12 / Minute |
 | Abfrage-Intervall Fahrzeuge | 62 s | `/ooelfv/export/units`, ohne `event:export` `/operations/units` | 1 / Minute |
 | Abfrage-Intervall Abwesenheit (User API) | **10 s** (Minimum 2 s) | `/user/absence` | 60 / Minute laut Header (Doku: 100) |
 | Dauer beim Einschalten der Abwesenheit | 24 h (1–720 h) | – | nur mit `absence:manage` |
 
 Maximum für alle Intervalle: 600 s. Das Intervall zählt ab dem Ende einer
-Abfrage. Die ÖÖLFV-API braucht oft viele Sekunden für eine Antwort
+Abfrage. Die OÖLFV-API braucht oft viele Sekunden für eine Antwort
 (Zeitüberschreitung nach 60 s). Nach eigenen Änderungen an der Abwesenheit
 wird sofort neu abgefragt.
 
@@ -588,14 +599,14 @@ mode: single
 ```
 
 `from: "off"` verhindert ein Auslösen nach einem Neustart oder einer kurzen
-Störung („nicht verfügbar“ → „an“). Die ÖÖLFV-Details (z. B. Adresse,
+Störung („nicht verfügbar“ → „an“). Die OÖLFV-Details (z. B. Adresse,
 Funkgruppe) können einige Sekunden nach dem Auslöser ankommen.
 
 ## Bekannte Grenzen
 
-- Die ÖÖLFV-Details kennt die API nur für laufende und bis zu 3 Tage alte
+- Die OÖLFV-Details kennt die API nur für laufende und bis zu 3 Tage alte
   Einsätze.
-- Die Zuordnung zwischen Operations- und ÖÖLFV-Daten erfolgt über die
+- Die Zuordnung zwischen Operations- und OÖLFV-Daten erfolgt über die
   Einsatznummer (ersatzweise die EID). Mit echten Daten noch nicht geprüft.
 - Ein dritter gleichzeitiger Einsatz erscheint nur in „Aktive Einsätze“.
 - Fahrzeug-Statuscodes außer FW, AU und AE werden unverändert angezeigt.
@@ -635,12 +646,12 @@ versehentlich etwas eingecheckt wird – Details in
 
 | Problem | Lösung |
 |---|---|
-| Keine Fahrzeuge / keine Adresse | **Einstellungen → Reparaturen** prüfen; nach dem Start bis zu einer Minute warten (ÖÖLFV-API ist langsam) |
+| Keine Fahrzeuge / keine Adresse | **Einstellungen → Reparaturen** prüfen; nach dem Start bis zu einer Minute warten (OÖLFV-API ist langsam) |
 | Alle FireOPS-Entitäten „nicht verfügbar“ | Hinweis „Erneut authentifizieren“ prüfen; sonst Log (siehe unten) |
 | Einzelne Sensoren fehlen | Wenige sind standardmäßig deaktiviert (SYBOS-ID, Zähler am Gerät „FireOPS“): Gerät → Entitäten → einschalten. Seit 0.6.0 sind alle Einsatz- und Fahrzeugwerte aktiv; früher automatisch deaktivierte werden beim Update eingeschaltet |
 | Aktion „Einsatz anlegen“: „nicht erlaubt“ | Optionen → „Einsatzanlage erlauben“ |
 | Aktion „Einsatz anlegen“: „Ausgang unklar“ | Zeitüberschreitung o. Ä. und der Einsatz war danach nicht bei den aktiven zu finden. In FireOPS nachsehen – **nicht** einfach erneut auslösen |
-| Werte zum letzten Einsatz fehlen teils | ÖÖLFV-Details gibt es nur bis 3 Tage nach Einsatzende |
+| Werte zum letzten Einsatz fehlen teils | OÖLFV-Details gibt es nur bis 3 Tage nach Einsatzende |
 | „Too many requests“ im Log | Die Integration hält die Limits selbst ein (mit Reserve), und bei einem 429 bleiben die Werte bis zu 5 Minuten sichtbar. Häufen sich Treffer (`sensor.fireops_…_rate_limit_treffer`), fragt fast sicher ein anderes Programm mit demselben **Account** dieselben Daten ab – auch mit einem anderen Token. In FireOPS unter **API Tokens** nachsehen, welche Tokens laufend „zuletzt verwendet“ werden, und diese Abfragen abschalten; sonst Intervall erhöhen |
 | Werte aktualisieren sich nicht | `sensor.fireops_datenstand_…` und `sensor.fireops_…_status` am Gerät „FireOPS“ zeigen, welche API hängt und warum |
 

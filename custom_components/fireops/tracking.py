@@ -9,7 +9,7 @@ Home Assistant. Er erfüllt drei Aufgaben:
    einen Endpunkt nie öfter, als FireOPS es erlaubt. Kurze Wartezeiten
    (≤ `MAX_RETRY_AFTER`) wartet er ab, bei längeren meldet er selbst ein
    Rate Limit, ohne den Server zu fragen.
-2. **Statistik je Bereich** (Operations-Einsätze, ÖÖLFV-Einsätze,
+2. **Statistik je Bereich** (Operations-Einsätze, OÖLFV-Einsätze,
    Fahrzeuge aus beiden APIs, User API) für das Gerät „FireOPS“:
    Anfragen, Fehler, Rate-Limit-Treffer, Antwortzeit, letzter Fehler,
    verbleibende Anfragen laut `X-RateLimit-Remaining`.

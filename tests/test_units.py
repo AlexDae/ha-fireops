@@ -1,4 +1,4 @@
-"""Fahrzeug-Geräte: ÖÖLFV bevorzugt, Operations API als Ersatz."""
+"""Fahrzeug-Geräte: OÖLFV bevorzugt, Operations API als Ersatz."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ async def test_units_from_export(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """ÖÖLFV liefert Fahrzeuge mit Position; Operations-Units nur zur Prüfung."""
+    """OÖLFV liefert Fahrzeuge mit Position; Operations-Units nur zur Prüfung."""
     mock_api(
         aioclient_mock,
         export_units=[export_unit(), florian_station(status_florianstation="1")],
@@ -69,7 +69,7 @@ async def test_unit_times_from_running_operation(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Alarmiert/Ausgerückt/Am Einsatzort kommen aus dem laufenden ÖÖLFV-Einsatz."""
+    """Alarmiert/Ausgerückt/Am Einsatzort kommen aus dem laufenden OÖLFV-Einsatz."""
     mock_api(
         aioclient_mock,
         active=[operation()],
@@ -123,7 +123,7 @@ async def test_fallback_to_operations_units(
     assert hass.states.get("sensor.tank_status").state == "FW"
     assert hass.states.get("sensor.tank_alarmiert_um").state == STATE_UNAVAILABLE
     assert f"{mock_entry.entry_id}_missing_event_export" in issues(hass)
-    # Danach nur noch die Operations API, ÖÖLFV nie wieder
+    # Danach nur noch die Operations API, OÖLFV nie wieder
     export_before = len(calls(aioclient_mock, EXPORT_UNITS_URL))
     await tick(hass, freezer, 66)
     await tick(hass, freezer, 66)
@@ -326,3 +326,20 @@ async def test_last_seen_survives_restart(
     await hass.config_entries.async_remove(mock_entry.entry_id)
     await hass.async_block_till_done()
     assert f"fireops.{mock_entry.entry_id}.units_seen" not in hass_storage
+
+
+async def test_position_as_text(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Koordinaten als Text (so liefert sie die API teils) ergeben eine Position."""
+    mock_api(
+        aioclient_mock,
+        export_units=[export_unit(latitude="48.2201", longitude="14.6942")],
+    )
+    await setup_entry(hass, mock_entry)
+    tracker = hass.states.get("device_tracker.tank_position")
+    assert tracker.attributes["latitude"] == 48.2201
+    assert tracker.attributes["longitude"] == 14.6942
+    assert tracker.state != "unknown"

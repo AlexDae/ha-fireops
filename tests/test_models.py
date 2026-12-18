@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
+import pytest
 
 from custom_components.fireops.models import (
     OperationsData,
@@ -83,7 +84,7 @@ def test_flatten_variants() -> None:
 
 
 def test_export_time_is_vienna(hass: HomeAssistant) -> None:
-    """ÖÖLFV-Zeiten ohne Zone gelten als österreichische Zeit (Sommer: UTC+2)."""
+    """OÖLFV-Zeiten ohne Zone gelten als österreichische Zeit (Sommer: UTC+2)."""
     assert export_time("2024-06-15 12:30:00").isoformat() == "2024-06-15T12:30:00+02:00"
     assert export_time("") is None
 
@@ -168,3 +169,27 @@ def test_edge_cases() -> None:
     assert empty.last_action is None
     assert empty.units_text is None
     assert empty.siren_program is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (48.31, 48.31),
+        (48, 48.0),
+        ("48.31039", 48.31039),
+        ("48,31", 48.31),
+        (" 14.3 ", 14.3),
+        ("", None),
+        (None, None),
+        (0, None),
+        ("0", None),
+        ("abc", None),
+        (True, None),
+        (91, None),
+    ],
+)
+def test_coordinate(value, expected) -> None:
+    """Koordinaten als Zahl oder Text; 0 und Unsinn = keine Position."""
+    from custom_components.fireops.models import coordinate
+
+    assert coordinate(value, 90) == expected

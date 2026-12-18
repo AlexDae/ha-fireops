@@ -91,7 +91,7 @@ async def test_api_status_and_counters(
     assert state(hass, "sensor.fireops_operations_api_fehler") == "0"
     assert state(hass, "sensor.fireops_oolfv_api_status") == "no_permission"
     assert state(hass, "sensor.fireops_oolfv_api_fehler") == "1"
-    # Fahrzeuge: ÖÖLFV verboten -> Operations API liefert sie.
+    # Fahrzeuge: OÖLFV verboten -> Operations API liefert sie.
     assert state(hass, "sensor.fireops_fahrzeuge_status") == "ok"
     assert state(hass, "sensor.fireops_fahrzeuge_fehler") == "1"
     assert state(hass, "sensor.fireops_oolfv_api_letzter_fehler") == (
@@ -116,7 +116,7 @@ async def test_unit_read_checked_once_with_export(
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Fahrzeuge aus der ÖÖLFV: unit:read wird genau einmal nebenbei geprüft."""
+    """Fahrzeuge aus der OÖLFV: unit:read wird genau einmal nebenbei geprüft."""
     mock_api(aioclient_mock, export_units=[export_unit()])
     await setup_entry(hass, mock_entry)
     assert state(hass, "binary_sensor.fireops_berechtigung_unit_read") == STATE_ON

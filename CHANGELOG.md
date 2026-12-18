@@ -3,6 +3,19 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.7.0] – 2026-12-18
+
+### Neu
+
+- **Eigener Token für die Abwesenheit (User API)**, optional bei der Einrichtung und in den Optionen. Die Abwesenheit gehört dem Benutzer des Tokens – so geht es auch, wenn der Haupt-Token einem anderen Konto gehört. Geprüft mit `GET /user/absence`; in der Diagnose geschwärzt
+- Diagnose-Datei: Anzahl der Fahrzeuge mit Position und die Form der gelieferten Koordinaten
+
+### Behoben
+
+- Fahrzeug-Positionen (`device_tracker`) blieben „unbekannt“, wenn FireOPS Koordinaten als Text liefert. Koordinaten werden jetzt als Zahl oder Text gelesen (auch mit Komma); 0 und ungültige Werte gelten als „keine Position“. Gilt auch für den Einsatzort
+- CI: Geheimnis-Prüfung schlug bei Pull Requests fehl (fehlende Berechtigung `pull-requests: read`)
+- Schreibweise: **OÖLFV** (Oberösterreichischer Landes-Feuerwehrverband) statt „ÖÖLFV“ überall. Die Entitäts-IDs ändern sich dadurch nicht
+
 ## [0.6.1] – 2026-12-18
 
 ### Neu
@@ -34,7 +47,7 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
-- „Berechtigung unit:read“ blieb `unbekannt`, wenn die Fahrzeuge aus der ÖÖLFV-API kommen. Die Berechtigung wird jetzt einmal nebenbei geprüft (eine Anfrage an `/operations/units`, bei Fehlschlag neuer Versuch nach 10 Minuten)
+- „Berechtigung unit:read“ blieb `unbekannt`, wenn die Fahrzeuge aus der OÖLFV-API kommen. Die Berechtigung wird jetzt einmal nebenbei geprüft (eine Anfrage an `/operations/units`, bei Fehlschlag neuer Versuch nach 10 Minuten)
 
 ## [0.5.1] – 2026-12-18
 
@@ -47,7 +60,7 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 ### Neu
 
 - Eigene Option **Abfrage-Intervall Fahrzeuge**
-- Gerät „FireOPS“: Fahrzeuge als eigener Bereich (Status, Fehler, Rate-Limit-Treffer … getrennt von den ÖÖLFV-Einsätzen)
+- Gerät „FireOPS“: Fahrzeuge als eigener Bereich (Status, Fehler, Rate-Limit-Treffer … getrennt von den OÖLFV-Einsätzen)
 - Einrichtungsdialog mit **Schritt-für-Schritt-Anleitung** für den Token (welche Berechtigungen anhaken), Hinweis auf das Limit pro Account
 - Debug-Log je Anfrage mit Status, Dauer und Rate-Limit-Headern
 
@@ -59,8 +72,8 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Neu
 
-- **Abfrage-Intervall je API** in den Optionen: Operations API, ÖÖLFV-API, User API. Standard jeweils so schnell, wie die Rate Limits erlauben (5 s / 5 s / 1 s); kürzere Werte sind nicht möglich. Fahrzeuge folgen ihrer Quell-API, höchstens 1× pro Minute
-- **Gerät „FireOPS“** (Diagnose): Datenstand der Einsätze, ÖÖLFV-Einsätze, Fahrzeuge und Abwesenheit als Zeitstempel; je API Status, Fehler, Rate-Limit-Treffer, letzter Fehler, dazu (standardmäßig deaktiviert) Anfragen, Antwortzeit, letzte Anfrage, verbleibende Anfragen, aktuelles Intervall; Binärsensoren für die Berechtigungen des Tokens
+- **Abfrage-Intervall je API** in den Optionen: Operations API, OÖLFV-API, User API. Standard jeweils so schnell, wie die Rate Limits erlauben (5 s / 5 s / 1 s); kürzere Werte sind nicht möglich. Fahrzeuge folgen ihrer Quell-API, höchstens 1× pro Minute
+- **Gerät „FireOPS“** (Diagnose): Datenstand der Einsätze, OÖLFV-Einsätze, Fahrzeuge und Abwesenheit als Zeitstempel; je API Status, Fehler, Rate-Limit-Treffer, letzter Fehler, dazu (standardmäßig deaktiviert) Anfragen, Antwortzeit, letzte Anfrage, verbleibende Anfragen, aktuelles Intervall; Binärsensoren für die Berechtigungen des Tokens
 - **Diagnose-Download** ohne Token und ohne Einsatzinhalte
 
 ### Geändert
@@ -85,7 +98,7 @@ Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Neu
 
-- **ÖÖLFV-Export-API**: Adresse, PLZ, Funkgruppe, alarmierte Einheiten, Maßnahmen, Sirenenprogramm, Priorität, Einsatzstelle; Fahrzeugpositionen und Einsatzzeiten je Fahrzeug. Langsame API mit 60 s Zeitüberschreitung, blockiert die Einrichtung nicht
+- **OÖLFV-Export-API**: Adresse, PLZ, Funkgruppe, alarmierte Einheiten, Maßnahmen, Sirenenprogramm, Priorität, Einsatzstelle; Fahrzeugpositionen und Einsatzzeiten je Fahrzeug. Langsame API mit 60 s Zeitüberschreitung, blockiert die Einrichtung nicht
 - Geräte **„Aktueller Einsatz“** (nur laufend) und **„Letzter Einsatz“** (der davor, offen oder beendet, über `/operations/last`) mit je eigenen Sensoren, dazu Einsatzende und Dauer
 - **Einsatzort auf der Karte** (`geo_location`, Zustand = Entfernung in km)
 - Fahrzeuge: Status als Klartext, aktueller Einsatz, alarmiert/übernommen/ausgerückt/am Einsatzort/einsatzbereit um, Funkgruppe, Typ, Kennung, SYBOS-ID

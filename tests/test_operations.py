@@ -82,7 +82,7 @@ async def test_running_operation_with_export_details(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Laufender Einsatz, ergänzt um ÖÖLFV-Details; letzter = der davor."""
+    """Laufender Einsatz, ergänzt um OÖLFV-Details; letzter = der davor."""
     running = operation()
     mock_api(
         aioclient_mock,
@@ -265,11 +265,11 @@ async def test_slow_export_does_not_block_setup(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Zeitüberschreitung der ÖÖLFV-API: Eintrag läuft, Grunddaten sind da."""
+    """Zeitüberschreitung der OÖLFV-API: Eintrag läuft, Grunddaten sind da."""
     mock_api(aioclient_mock, active=[operation()])
     aioclient_mock.clear_requests()
     mock_api(aioclient_mock, active=[operation()], statuses={})
-    # ÖÖLFV-Einsätze laufen in eine Zeitüberschreitung
+    # OÖLFV-Einsätze laufen in eine Zeitüberschreitung
     aioclient_mock._mocks = [
         m for m in aioclient_mock._mocks if str(m.url) != EXPORT_EVENTS_URL
     ]

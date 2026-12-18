@@ -352,10 +352,10 @@ Entity Categories. Eine Abweichung von den Core-Regeln: die Option
 Code wurde bewusst nicht geändert; die offenen Punkte stehen mit
 Reihenfolge in `docs/HA-BEST-PRACTICES.md`.
 
-## 2026-12-18 00:05 – Version 0.4.0: ÖÖLFV, ein Token, aktueller/letzter Einsatz
+## 2026-12-18 00:05 – Version 0.4.0: OÖLFV, ein Token, aktueller/letzter Einsatz
 
 **Auftrag (vom Besitzer freigegeben):**
-1. ÖÖLFV-Export-API nutzen (mehr Infos, Fahrzeugpositionen; API ist langsam).
+1. OÖLFV-Export-API nutzen (mehr Infos, Fahrzeugpositionen; API ist langsam).
 2. Ein einziger Token mit allen Permissions.
 3. „Aktueller Einsatz“ (nur laufend) und „Letzter Einsatz“ (der davor, auch
    wenn noch offen) statt „Einsatz 1/2“.
@@ -381,13 +381,13 @@ siehe `docs/HA-BEST-PRACTICES.md`.
 | Bereich | Entscheidung | Warum |
 |---|---|---|
 | Struktur | neues Modul `models.py` mit reiner Logik (`OperationsData`, `OperationView`) | gut testbar ohne Home Assistant |
-| Taktgeber | Operations API (active + last) bestimmt aktuell/letzter | schnell; ÖÖLFV ergänzt nur Details |
+| Taktgeber | Operations API (active + last) bestimmt aktuell/letzter | schnell; OÖLFV ergänzt nur Details |
 | Zuordnung | über `num_1`, ersatzweise `eid` (als Text verglichen) | in beiden APIs vorhanden; `eid` ist in der einen Zahl, in der anderen Text |
-| „Letzter Einsatz“ | Quelle `/operations/last` (letzte 20, auch beendete) | schnell und ohne ÖÖLFV-Permission |
-| ÖÖLFV-Zeiten | ohne Zeitzone → `Europe/Vienna` | österreichische API, unabhängig von der HA-Zeitzone |
+| „Letzter Einsatz“ | Quelle `/operations/last` (letzte 20, auch beendete) | schnell und ohne OÖLFV-Permission |
+| OÖLFV-Zeiten | ohne Zeitzone → `Europe/Vienna` | österreichische API, unabhängig von der HA-Zeitzone |
 | Langsame API | 60 s Zeitüberschreitung, erste Abfrage als Hintergrund-Aufgabe | Einrichtung und Alarmierung warten nie darauf |
-| Fahrzeuge | ÖÖLFV-Units bevorzugt, sonst `/operations/units` | Positionen nur aus der ÖÖLFV (Aussage Besitzer) |
-| Fahrzeugzeiten | aus `units` des neuesten offenen ÖÖLFV-Einsatzes | dort stehen alarmiert/ausgerückt/am Einsatzort |
+| Fahrzeuge | OÖLFV-Units bevorzugt, sonst `/operations/units` | Positionen nur aus der OÖLFV (Aussage Besitzer) |
+| Fahrzeugzeiten | aus `units` des neuesten offenen OÖLFV-Einsatzes | dort stehen alarmiert/ausgerückt/am Einsatzort |
 | Einsatzort | `geo_location`, Zustand = Entfernung in km | Karte + Entfernung ohne Template |
 | Permissions | 403 → Teil aus, `update_interval = None`, Reparatur-Hinweis | genau ein Versuch, Benutzer weiß, was fehlt |
 | Ein Token | Migration v1 → v2 verwirft den zweiten Token | einfacher; optionale Teile werden erkannt |
@@ -403,7 +403,7 @@ Attribute prüfte – auf eigene Entitäten eingeschränkt. Beim Abdecken der
 API-Zweige fiel auf, dass `response.reason` beim Test-Mock fehlt – jetzt
 über `getattr` robust.
 
-**Bekannte Grenze:** Die Zuordnung Operations ↔ ÖÖLFV ist nur mit
+**Bekannte Grenze:** Die Zuordnung Operations ↔ OÖLFV ist nur mit
 Beispieldaten aus der Spec getestet. Echte Daten lagen nicht vor.
 
 ## 2026-12-18 00:25 – Test gegen aktuelles Home Assistant schlägt an
@@ -439,7 +439,7 @@ many requests … Try again in 59/35/49 seconds“.
   erlauben nur 1 Anfrage pro Minute → HTTP 429. Danach jeweils „recovered“,
   also kein Datenverlust, aber Fehlermeldungen im Log.
 - Nebenbefund: Der Token hat (noch) kein `event:export`; Fahrzeuge kommen
-  daher aus der Operations API, Positionen und ÖÖLFV-Details fehlen. Der
+  daher aus der Operations API, Positionen und OÖLFV-Details fehlen. Der
   Reparatur-Hinweis dazu ist vorhanden.
 - Einmal kam 429 ohne `Retry-After` („in ? Sekunden“).
 
@@ -458,7 +458,7 @@ many requests … Try again in 59/35/49 seconds“.
 
 ## 2026-12-18 10:15 – 0.5.0: Intervall je API, 429 ohne „nicht verfügbar“, Gerät „FireOPS“
 
-**Wunsch des Besitzers:** Abfrage-Intervall je API (User, Operations, ÖÖLFV)
+**Wunsch des Besitzers:** Abfrage-Intervall je API (User, Operations, OÖLFV)
 einstellbar, begrenzt durch die Rate Limits, Standard schnellstmöglich. Bei
 „Too many requests“ sollen die Entitäten nicht auf „nicht verfügbar“ gehen.
 Neues Gerät „FireOPS“ mit den Datenständen je API als Zeitstempel und
@@ -523,9 +523,9 @@ vermutete ein Limit pro Token und fragte, ob drei Tokens nötig sind.
 
 **Analyse** (Diagnose des Eintrags über HA-MCP gelesen, nur lesend, ohne
 Token):
-- In gut 3 Minuten: Operations 45 Anfragen / 13 × 429, ÖÖLFV 33 / 8,
+- In gut 3 Minuten: Operations 45 Anfragen / 13 × 429, OÖLFV 33 / 8,
   User 124 / 4; Fahrzeuge seit dem Start nie erfolgreich.
-- Header `X-RateLimit-Limit`: Operations 1, ÖÖLFV 12, **User 60** (Doku: 100).
+- Header `X-RateLimit-Limit`: Operations 1, OÖLFV 12, **User 60** (Doku: 100).
 - Laut OpenAPI gelten die Limits **pro Benutzer-Account, nicht pro Token**
   und je Endpunkt. Mehrere Tokens desselben Accounts helfen also nicht.
 - Ursache 1: Mindestabstand exakt auf dem Limit (5,0 s). HA plant
@@ -562,12 +562,12 @@ Token):
 bleibt `unbekannt`, obwohl der Token `unit:read` hat.
 
 **Ursache:** So gebaut – mit `event:export` kommen die Fahrzeuge aus der
-ÖÖLFV, `/operations/units` wurde nie gefragt, also war `unit:read`
+OÖLFV, `/operations/units` wurde nie gefragt, also war `unit:read`
 ungeprüft. Für den Besitzer nicht nachvollziehbar.
 
 **Änderung:**
 - `UnitsCoordinator._async_check_unit_read`: nach einer erfolgreichen
-  ÖÖLFV-Fahrzeugabfrage einmal `/operations/units` (eigenes Limit
+  OÖLFV-Fahrzeugabfrage einmal `/operations/units` (eigenes Limit
   1/Minute). Ergebnis im `RequestTracker` (je Token, bis HA-Neustart), daher
   auch nach Neuladen keine weitere Anfrage. Fehlschlag (429 o. Ä.) →
   frühestens nach 10 Minuten erneut. 403 → „aus“, kein Reparatur-Hinweis
@@ -661,3 +661,37 @@ Quality Scale. Der Besitzer hat „Abwesenheit nur für Admins“ abgelehnt
   Laufzeit weiter (Alias), aber die Typen passen nicht. mypy läuft daher nur
   gegen die Mindestversion (Python 3.13 / HA 2026.2); Tests laufen auf
   beiden. In HA-BEST-PRACTICES.md als Breaking Change vermerkt.
+
+## 2026-12-18 15:15 – 0.7.0: Token für die Abwesenheit, Positionen, OÖLFV
+
+**Wünsche/Meldungen des Besitzers:**
+1. „OÖLFV“, nicht „ÖÖLFV“ – überall korrigieren.
+2. Die device_tracker funktionieren wohl nicht.
+3. Option für einen separaten Token für die User API, weil die Abwesenheit
+   an den Benutzer des Tokens gebunden ist.
+
+**Analyse:**
+- Schreibweise: „ÖÖLFV“ war mein Fehler (143 Stellen). Überall in OÖLFV
+  geändert (Code, Übersetzungen, Doku, auch ältere DEVLOG-Einträge). Die
+  Entitäts-IDs bleiben gleich (`oolfv` in beiden Fällen).
+- device_tracker (über HA-MCP gelesen): alle 4 Fahrzeuge `unknown`. Der Code
+  akzeptierte Koordinaten nur als Zahl (wie in der OpenAPI). Laravel-APIs
+  liefern Dezimalzahlen oft als Text → vermutete Ursache. Ohne Token konnte
+  ich die echte Antwort nicht sehen; deshalb zeigt die Diagnose jetzt, wie
+  viele Fahrzeuge eine Position haben und in welchem Typ die Koordinaten
+  kommen. Liefert FireOPS gar keine Positionen (`null`), bleibt `unknown`
+  richtig.
+
+**Umsetzung:**
+- `models.coordinate()`: Zahl oder Text (auch Komma), 0/ungültig → None;
+  genutzt von device_tracker und Einsatzort.
+- `CONF_USER_TOKEN` in `entry.data`: Feld bei der Einrichtung, in den
+  Optionen „Eigenen Token für die Abwesenheit verwenden“ + Token (setzen,
+  tauschen, ohne Token → Fehler, Häkchen weg → gelöscht). Prüfung mit
+  `GET /user/absence` (403 → `missing_absence_manage`). Der
+  AbsenceCoordinator nutzt dann einen eigenen Client (gleicher Tracker).
+- Tests: `tests/test_user_token.py`, Koordinaten in `test_models.py` und
+  `test_units.py`. 175 Tests grün, Abdeckung 99 %.
+- CI: `pull-requests: read` ergänzt – gitleaks scheiterte bei Pull Requests
+  (zuerst bei den Dependabot-PRs aufgefallen, „Resource not accessible by
+  integration“).
