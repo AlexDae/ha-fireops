@@ -52,11 +52,15 @@
       "init": {
         "title": "FireOPS options",
         "data": {
-          "scan_interval": "Polling interval for operations",
+          "operations_interval": "Polling interval Operations API",
+          "export_interval": "Polling interval ÖÖLFV API",
+          "user_interval": "Polling interval User API",
           "absence_duration": "Absence duration when switched on"
         },
         "data_description": {
-          "scan_interval": "How often active and recent operations are fetched. The API allows at most one request every 5 seconds per account.",
+          "operations_interval": "Active and recent operations. Limit: one request per 5 seconds each – cannot go lower. Default 5 s.",
+          "export_interval": "Operation details from the ÖÖLFV API. Limit: 12 requests per minute (5 s). Default 5 s. Vehicles follow their source API, but at most once per minute (limit).",
+          "user_interval": "Absence. Limit: 100 requests per minute. Default 1 s.",
           "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). The FireOPS API always requires an end."
         }
       }
@@ -71,6 +75,9 @@
     },
     "absence": {
       "name": "Absence"
+    },
+    "service": {
+      "name": "FireOPS"
     }
   },
   "entity": {
@@ -83,6 +90,13 @@
       },
       "florianstation": {
         "name": "Florian station occupied"
+      },
+      "permission": {
+        "name": "Permission {permission}",
+        "state": {
+          "on": "Granted",
+          "off": "Missing"
+        }
       }
     },
     "datetime": {
@@ -226,6 +240,56 @@
       },
       "absence_upcoming_ends_at": {
         "name": "Planned until"
+      },
+      "data_operations": {
+        "name": "Data age operations"
+      },
+      "data_export_events": {
+        "name": "Data age ÖÖLFV operations"
+      },
+      "data_units": {
+        "name": "Data age vehicles"
+      },
+      "data_absence": {
+        "name": "Data age absence"
+      },
+      "api_status": {
+        "name": "{api} status",
+        "state": {
+          "ok": "OK",
+          "rate_limited": "Rate limit reached",
+          "auth_failed": "Authentication failed",
+          "no_permission": "Permission missing",
+          "account_blocked": "Account blocked",
+          "error": "Error"
+        }
+      },
+      "api_errors": {
+        "name": "{api} errors"
+      },
+      "api_rate_limit_hits": {
+        "name": "{api} rate limit hits"
+      },
+      "api_last_error": {
+        "name": "{api} last error"
+      },
+      "api_requests": {
+        "name": "{api} requests"
+      },
+      "api_response_time": {
+        "name": "{api} response time"
+      },
+      "api_last_request": {
+        "name": "{api} last request"
+      },
+      "api_last_error_time": {
+        "name": "{api} last error at"
+      },
+      "api_rate_limit_remaining": {
+        "name": "{api} remaining requests"
+      },
+      "api_interval": {
+        "name": "{api} polling interval"
       }
     }
   },

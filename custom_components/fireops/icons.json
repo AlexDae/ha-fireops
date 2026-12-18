@@ -12,6 +12,13 @@
       },
       "florianstation": {
         "default": "mdi:home-account"
+      },
+      "permission": {
+        "default": "mdi:shield-key-outline",
+        "state": {
+          "on": "mdi:shield-check-outline",
+          "off": "mdi:shield-off-outline"
+        }
       }
     },
     "datetime": {
@@ -155,6 +162,56 @@
       },
       "absence_upcoming_ends_at": {
         "default": "mdi:calendar-clock"
+      },
+      "data_operations": {
+        "default": "mdi:clock-check-outline"
+      },
+      "data_export_events": {
+        "default": "mdi:clock-check-outline"
+      },
+      "data_units": {
+        "default": "mdi:clock-check-outline"
+      },
+      "data_absence": {
+        "default": "mdi:clock-check-outline"
+      },
+      "api_status": {
+        "default": "mdi:api",
+        "state": {
+          "ok": "mdi:check-network-outline",
+          "rate_limited": "mdi:speedometer",
+          "auth_failed": "mdi:key-alert-outline",
+          "no_permission": "mdi:lock-alert-outline",
+          "account_blocked": "mdi:account-cancel-outline",
+          "error": "mdi:alert-circle-outline"
+        }
+      },
+      "api_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "api_rate_limit_hits": {
+        "default": "mdi:speedometer"
+      },
+      "api_last_error": {
+        "default": "mdi:message-alert-outline"
+      },
+      "api_requests": {
+        "default": "mdi:counter"
+      },
+      "api_response_time": {
+        "default": "mdi:timer-outline"
+      },
+      "api_last_request": {
+        "default": "mdi:clock-outline"
+      },
+      "api_last_error_time": {
+        "default": "mdi:clock-alert-outline"
+      },
+      "api_rate_limit_remaining": {
+        "default": "mdi:gauge"
+      },
+      "api_interval": {
+        "default": "mdi:update"
       }
     },
     "switch": {

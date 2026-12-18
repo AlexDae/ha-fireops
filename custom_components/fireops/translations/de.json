@@ -52,11 +52,15 @@
       "init": {
         "title": "FireOPS-Optionen",
         "data": {
-          "scan_interval": "Abfrage-Intervall für Einsätze",
+          "operations_interval": "Abfrage-Intervall Operations API",
+          "export_interval": "Abfrage-Intervall ÖÖLFV-API",
+          "user_interval": "Abfrage-Intervall User API",
           "absence_duration": "Dauer beim Einschalten der Abwesenheit"
         },
         "data_description": {
-          "scan_interval": "Wie oft aktive und letzte Einsätze abgefragt werden. Die API erlaubt höchstens eine Anfrage alle 5 Sekunden pro Account.",
+          "operations_interval": "Aktive und letzte Einsätze. Limit: je 1 Anfrage pro 5 Sekunden – kürzer geht nicht. Standard 5 s.",
+          "export_interval": "Einsatzdetails aus der ÖÖLFV-API. Limit: 12 Anfragen pro Minute (5 s). Standard 5 s. Fahrzeuge werden wie die Quell-API abgefragt, aber höchstens 1× pro Minute (Limit).",
+          "user_interval": "Abwesenheit. Limit: 100 Anfragen pro Minute. Standard 1 s.",
           "absence_duration": "Der Schalter „Abwesenheit“ setzt beim Einschalten eine Abwesenheit ab sofort für diese Anzahl Stunden (max. 720 = 30 Tage). Die FireOPS-API verlangt immer ein Ende."
         }
       }
@@ -71,6 +75,9 @@
     },
     "absence": {
       "name": "Abwesenheit"
+    },
+    "service": {
+      "name": "FireOPS"
     }
   },
   "entity": {
@@ -83,6 +90,13 @@
       },
       "florianstation": {
         "name": "Florianstation besetzt"
+      },
+      "permission": {
+        "name": "Berechtigung {permission}",
+        "state": {
+          "on": "Vorhanden",
+          "off": "Fehlt"
+        }
       }
     },
     "datetime": {
@@ -226,6 +240,56 @@
       },
       "absence_upcoming_ends_at": {
         "name": "Geplant bis"
+      },
+      "data_operations": {
+        "name": "Datenstand Einsätze"
+      },
+      "data_export_events": {
+        "name": "Datenstand ÖÖLFV-Einsätze"
+      },
+      "data_units": {
+        "name": "Datenstand Fahrzeuge"
+      },
+      "data_absence": {
+        "name": "Datenstand Abwesenheit"
+      },
+      "api_status": {
+        "name": "{api} Status",
+        "state": {
+          "ok": "OK",
+          "rate_limited": "Rate Limit erreicht",
+          "auth_failed": "Anmeldung fehlgeschlagen",
+          "no_permission": "Permission fehlt",
+          "account_blocked": "Konto gesperrt",
+          "error": "Fehler"
+        }
+      },
+      "api_errors": {
+        "name": "{api} Fehler"
+      },
+      "api_rate_limit_hits": {
+        "name": "{api} Rate-Limit-Treffer"
+      },
+      "api_last_error": {
+        "name": "{api} Letzter Fehler"
+      },
+      "api_requests": {
+        "name": "{api} Anfragen"
+      },
+      "api_response_time": {
+        "name": "{api} Antwortzeit"
+      },
+      "api_last_request": {
+        "name": "{api} Letzte Anfrage"
+      },
+      "api_last_error_time": {
+        "name": "{api} Letzter Fehler am"
+      },
+      "api_rate_limit_remaining": {
+        "name": "{api} Verbleibende Anfragen"
+      },
+      "api_interval": {
+        "name": "{api} Abfrage-Intervall"
       }
     }
   },

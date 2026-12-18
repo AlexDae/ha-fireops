@@ -18,6 +18,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
+    SensorStateClass,
 )
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
@@ -25,21 +26,28 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    ALL_APIS,
+    API_EXPORT,
+    API_OPERATIONS,
+    API_USER,
     EXPORT_TIME_ZONE,
+    MAX_STATE_LENGTH,
     SLOT_CURRENT,
     SLOT_PREVIOUS,
     STATE_NO_OPERATION,
     UNIT_STATUS_TEXT,
 )
-from .coordinator import AbsenceCoordinator, AbsenceData
+from .coordinator import AbsenceCoordinator, AbsenceData, FireOpsCoordinator
 from .entity import (
     FireOpsAbsenceEntity,
     FireOpsOperationEntity,
+    FireOpsServiceEntity,
     FireOpsUnitEntity,
     FireOpsUnitEventEntity,
     async_track_units,
 )
 from .models import OperationView, export_time, parse_datetime, text
+from .tracking import API_STATUSES, ApiStats
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry, FireOpsRuntimeData
@@ -345,6 +353,188 @@ class AbsenceTimeSensor(FireOpsAbsenceEntity, SensorEntity):
 
 
 # ----------------------------------------------------------------------
+# Gerät „FireOPS“: Datenstände und Zustand der APIs (alles Diagnose)
+# ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True, kw_only=True)
+class DataAgeDescription(SensorEntityDescription):
+    """„Datenstand …“: Zeitpunkt der letzten erfolgreich geladenen Daten."""
+
+    coordinator_fn: Callable[[FireOpsRuntimeData], FireOpsCoordinator[Any] | None]
+    permitted_fn: Callable[[FireOpsRuntimeData], bool] = lambda _: True
+
+
+DATA_AGE_SENSORS: tuple[DataAgeDescription, ...] = (
+    DataAgeDescription(key="data_operations", coordinator_fn=lambda d: d.operations),
+    DataAgeDescription(
+        key="data_export_events",
+        coordinator_fn=lambda d: d.export_events,
+        permitted_fn=lambda d: d.export_events.permitted,
+    ),
+    DataAgeDescription(
+        key="data_units",
+        coordinator_fn=lambda d: d.units,
+        permitted_fn=lambda d: d.units.permitted,
+    ),
+    DataAgeDescription(
+        key="data_absence",
+        coordinator_fn=lambda d: d.absence,
+        permitted_fn=lambda d: d.absence is not None,
+    ),
+)
+
+
+class DataAgeSensor(FireOpsServiceEntity, SensorEntity):
+    """Datenstand eines Datensatzes (Einsätze, ÖÖLFV-Einsätze, …)."""
+
+    entity_description: DataAgeDescription
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(
+        self, data: FireOpsRuntimeData, description: DataAgeDescription
+    ) -> None:
+        """Entität anlegen."""
+        super().__init__(data, description.key)
+        self.entity_description = description
+        self._attr_translation_key = description.key
+
+    @property
+    def available(self) -> bool:
+        """Nicht verfügbar, wenn dem Token die Permission fehlt."""
+        return self.entity_description.permitted_fn(self._runtime)
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Zeitpunkt der letzten erfolgreichen Abfrage."""
+        coordinator = self.entity_description.coordinator_fn(self._runtime)
+        return coordinator.data_updated if coordinator else None
+
+
+# Anzeigenamen der APIs (Platzhalter `{api}` in den Entitätsnamen).
+API_NAMES: dict[str, str] = {
+    API_OPERATIONS: "Operations API",
+    API_EXPORT: "ÖÖLFV-API",
+    API_USER: "User API",
+}
+
+
+def api_coordinator(
+    data: FireOpsRuntimeData, api: str
+) -> FireOpsCoordinator[Any] | None:
+    """Coordinator, dessen Intervall für die API steht."""
+    if api == API_OPERATIONS:
+        return data.operations
+    if api == API_EXPORT:
+        return data.export_events
+    return data.absence
+
+
+@dataclass(frozen=True, kw_only=True)
+class ApiSensorDescription(SensorEntityDescription):
+    """Ein Wert je API (Status, Anfragen, Fehler …)."""
+
+    value_fn: Callable[[ApiStats, FireOpsCoordinator[Any] | None], Any]
+
+
+def _interval(_stats: ApiStats, coordinator: FireOpsCoordinator[Any] | None) -> Any:
+    if coordinator is None or coordinator.update_interval is None:
+        return None
+    return round(coordinator.update_interval.total_seconds(), 1)
+
+
+def _short(value: str | None) -> str | None:
+    return value[:MAX_STATE_LENGTH] if value else None
+
+
+API_SENSORS: tuple[ApiSensorDescription, ...] = (
+    ApiSensorDescription(
+        key="api_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=API_STATUSES,
+        value_fn=lambda s, _: s.status,
+    ),
+    ApiSensorDescription(
+        key="api_errors",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_fn=lambda s, _: s.errors,
+    ),
+    ApiSensorDescription(
+        key="api_rate_limit_hits",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_fn=lambda s, _: s.rate_limit_hits,
+    ),
+    ApiSensorDescription(
+        key="api_last_error", value_fn=lambda s, _: _short(s.last_error)
+    ),
+    # --- ändern sich bei jeder Abfrage -> standardmäßig deaktiviert ---
+    ApiSensorDescription(
+        key="api_requests",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s, _: s.requests,
+    ),
+    ApiSensorDescription(
+        key="api_response_time",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s, _: s.response_time_ms,
+    ),
+    ApiSensorDescription(
+        key="api_last_request",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s, _: s.last_request,
+    ),
+    ApiSensorDescription(
+        key="api_last_error_time",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s, _: s.last_error_time,
+    ),
+    ApiSensorDescription(
+        key="api_rate_limit_remaining",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s, _: s.rate_limit_remaining,
+    ),
+    ApiSensorDescription(
+        key="api_interval",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        entity_registry_enabled_default=False,
+        value_fn=_interval,
+    ),
+)
+
+
+class ApiSensor(FireOpsServiceEntity, SensorEntity):
+    """Ein Wert zum Zustand einer API (seit dem Start von Home Assistant)."""
+
+    entity_description: ApiSensorDescription
+
+    def __init__(
+        self, data: FireOpsRuntimeData, api: str, description: ApiSensorDescription
+    ) -> None:
+        """Entität für API `api` anlegen."""
+        super().__init__(data, f"{api}_{description.key.removeprefix('api_')}")
+        self.entity_description = description
+        self.api = api
+        self._attr_translation_key = description.key
+        self._attr_translation_placeholders = {"api": API_NAMES[api]}
+
+    @property
+    def native_value(self) -> Any:
+        """Aktueller Wert aus der Statistik."""
+        stats = self._runtime.tracker.stats[self.api]
+        return self.entity_description.value_fn(
+            stats, api_coordinator(self._runtime, self.api)
+        )
+
+
+# ----------------------------------------------------------------------
 # Einrichtung
 # ----------------------------------------------------------------------
 
@@ -367,6 +557,16 @@ async def async_setup_entry(
         entities += [
             AbsenceTimeSensor(data.absence, key) for key in AbsenceTimeSensor.KEYS
         ]
+    entities += [
+        DataAgeSensor(data, description)
+        for description in DATA_AGE_SENSORS
+        if description.key != "data_absence" or data.absence is not None
+    ]
+    entities += [
+        ApiSensor(data, api, description)
+        for api in ALL_APIS
+        for description in API_SENSORS
+    ]
     async_add_entities(entities)
 
     def unit_entities(key: str, unit: dict[str, Any]) -> list[Entity]:

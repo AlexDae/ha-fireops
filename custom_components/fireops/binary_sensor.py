@@ -5,10 +5,12 @@
 - Übung: je Einsatz-Gerät
 - Offen: am Gerät „Letzter Einsatz“, solange dieser noch läuft
 - Florianstation besetzt: je Einheit mit Florianstation
+- Berechtigung …: am Gerät „FireOPS“, je Permission des Tokens (Diagnose)
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.binary_sensor import (
@@ -20,7 +22,12 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SLOT_CURRENT, SLOT_PREVIOUS
-from .entity import FireOpsOperationEntity, FireOpsUnitEntity, async_track_units
+from .entity import (
+    FireOpsOperationEntity,
+    FireOpsServiceEntity,
+    FireOpsUnitEntity,
+    async_track_units,
+)
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry, FireOpsRuntimeData
@@ -41,6 +48,7 @@ async def async_setup_entry(
             ExerciseSensor(data, SLOT_CURRENT),
             ExerciseSensor(data, SLOT_PREVIOUS),
             PreviousOpenSensor(data),
+            *(PermissionSensor(data, key) for key in PERMISSIONS),
         ]
     )
 
@@ -112,3 +120,44 @@ class FlorianStationOccupiedSensor(FireOpsUnitEntity, BinarySensorEntity):
         if value not in ("0", "1"):
             return None
         return value == "1"
+
+
+def _unit_read(data: FireOpsRuntimeData) -> bool | None:
+    units = data.units
+    if not units.operations_permitted:
+        return False
+    # Kommen die Fahrzeuge aus der ÖÖLFV-API, wird unit:read nie gebraucht
+    # und daher auch nicht geprüft -> unbekannt.
+    return True if units.operations_units_ok else None
+
+
+def _event_export(data: FireOpsRuntimeData) -> bool | None:
+    if not (data.export_events.permitted and data.units.export_permitted):
+        return False
+    return True if data.export_events.data_updated else None
+
+
+# Permission -> Wert (True = vorhanden, False = fehlt, None = nicht geprüft).
+PERMISSIONS: dict[str, Callable[[FireOpsRuntimeData], bool | None]] = {
+    "operation:read": lambda _: True,  # Pflicht – ohne läuft nichts
+    "unit:read": _unit_read,
+    "event:export": _event_export,
+    "absence:manage": lambda d: d.absence is not None,
+}
+
+
+class PermissionSensor(FireOpsServiceEntity, BinarySensorEntity):
+    """Hat der Token diese Permission? (Gerät „FireOPS“, Diagnose)."""
+
+    _attr_translation_key = "permission"
+
+    def __init__(self, data: FireOpsRuntimeData, permission: str) -> None:
+        """Entität für `permission` (z. B. „event:export“) anlegen."""
+        super().__init__(data, f"permission_{permission.replace(':', '_')}")
+        self.permission = permission
+        self._attr_translation_placeholders = {"permission": permission}
+
+    @property
+    def is_on(self) -> bool | None:
+        """True = vorhanden, False = fehlt, None = (noch) nicht geprüft."""
+        return PERMISSIONS[self.permission](self._runtime)

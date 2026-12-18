@@ -12,6 +12,10 @@ Ein Token, bis zu vier Datenquellen (siehe coordinator.py). Ablauf beim Start:
 4. ÖÖLFV-Einsätze und Fahrzeuge im Hintergrund holen – die ÖÖLFV-API ist
    langsam, die Einrichtung wartet nicht darauf. Fahrzeug-Geräte entstehen,
    sobald Daten da sind.
+
+Der `RequestTracker` (tracking.py) übersteht ein Neuladen des Eintrags: Er
+hält die Mindestabstände je Endpunkt ein, zählt Anfragen für das Gerät
+„FireOPS“ und merkt sich die letzten Fahrzeugdaten.
 """
 
 from __future__ import annotations
@@ -30,16 +34,22 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import FireOpsClient
-from .const import DOMAIN, LEGACY_CONF_USER_API_TOKEN, LOGGER
+from .const import (
+    CONF_OPERATIONS_INTERVAL,
+    DOMAIN,
+    LEGACY_CONF_SCAN_INTERVAL,
+    LEGACY_CONF_USER_API_TOKEN,
+    LOGGER,
+)
 from .coordinator import (
     AbsenceCoordinator,
     ExportEventsCoordinator,
     OperationsCoordinator,
     UnitsCoordinator,
     delete_permission_issues,
-    forget_units_memory,
 )
 from .services import async_setup_services
+from .tracking import RequestTracker, forget_request_tracker, request_tracker
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -61,6 +71,7 @@ class FireOpsRuntimeData:
     export_events: ExportEventsCoordinator
     units: UnitsCoordinator
     absence: AbsenceCoordinator | None
+    tracker: RequestTracker
 
 
 type FireOpsConfigEntry = ConfigEntry[FireOpsRuntimeData]
@@ -85,32 +96,48 @@ async def async_migrate_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) ->
             LOGGER.info(
                 "FireOPS 0.4.0: Der zweite Token (User API) wird nicht mehr genutzt"
             )
-        hass.config_entries.async_update_entry(entry, data=data, version=2)
+        hass.config_entries.async_update_entry(
+            entry, data=data, version=2, minor_version=1
+        )
+    if entry.version == 2 and entry.minor_version < 2:
+        # 2.2 (0.5.0): Intervall je API. Ein selbst eingestelltes Intervall
+        # der Einsätze (`scan_interval`) wird zu dem der Operations API.
+        options = dict(entry.options)
+        if (interval := options.pop(LEGACY_CONF_SCAN_INTERVAL, None)) is not None:
+            options[CONF_OPERATIONS_INTERVAL] = interval
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> bool:
     """Config Entry einrichten."""
-    client = FireOpsClient(async_get_clientsession(hass), entry.data[CONF_API_TOKEN])
+    tracker = request_tracker(hass, entry.entry_id)
+    client = FireOpsClient(
+        async_get_clientsession(hass), entry.data[CONF_API_TOKEN], tracker=tracker
+    )
     # Berechtigungen werden bei jedem Start neu festgestellt.
     delete_permission_issues(hass, entry)
 
-    operations = OperationsCoordinator(hass, entry, client)
+    operations = OperationsCoordinator(hass, entry, client, tracker)
     await operations.async_config_entry_first_refresh()
 
-    absence: AbsenceCoordinator | None = AbsenceCoordinator(hass, entry, client)
+    absence: AbsenceCoordinator | None = AbsenceCoordinator(
+        hass, entry, client, tracker
+    )
     await absence.async_refresh()
     if not absence.permitted:
         absence = None
 
-    export_events = ExportEventsCoordinator(hass, entry, client)
-    units = UnitsCoordinator(hass, entry, client)
-    if units.memory.requested_recently() and units.memory.data is not None:
-        # Neuladen innerhalb einer Minute: letzte Fahrzeugdaten übernehmen,
-        # statt sofort zu fragen (Limit 1/Minute -> sonst HTTP 429).
-        units.async_set_updated_data(units.memory.data)
+    export_events = ExportEventsCoordinator(hass, entry, client, tracker)
+    units = UnitsCoordinator(hass, entry, client, tracker)
+    # Nach einem Neuladen: letzte Fahrzeugdaten sofort zeigen. Ist die letzte
+    # Anfrage keine Minute her, fragt der Client gar nicht erst (Limit
+    # 1/Minute), sondern der Coordinator plant die Abfrage für später.
+    units.restore_from_memory()
 
-    entry.runtime_data = FireOpsRuntimeData(operations, export_events, units, absence)
+    entry.runtime_data = FireOpsRuntimeData(
+        operations, export_events, units, absence, tracker
+    )
     _async_remove_legacy(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -119,13 +146,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
     entry.async_create_background_task(
         hass, export_events.async_refresh(), f"{DOMAIN}_export_events_first_refresh"
     )
-    if not units.memory.requested_recently():
-        entry.async_create_background_task(
-            hass, units.async_refresh(), f"{DOMAIN}_units_first_refresh"
-        )
-    # Sonst: Die letzte Fahrzeug-Anfrage ist keine Minute her (Neuladen des
-    # Eintrags). Die Daten von davor wurden oben übernommen; die nächste
-    # Abfrage plant der Coordinator nach dem regulären Intervall.
+    entry.async_create_background_task(
+        hass, units.async_refresh(), f"{DOMAIN}_units_first_refresh"
+    )
     return True
 
 
@@ -135,9 +158,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
-    """Beim Löschen auch die Reparatur-Hinweise und das Gedächtnis entfernen."""
+    """Beim Löschen auch die Reparatur-Hinweise und die Mitschrift entfernen."""
     delete_permission_issues(hass, entry)
-    forget_units_memory(hass, entry.entry_id)
+    forget_request_tracker(hass, entry.entry_id)
 
 
 async def async_remove_config_entry_device(

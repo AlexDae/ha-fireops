@@ -43,21 +43,67 @@ PERMISSION_EVENT_EXPORT: Final = "event_export"
 PERMISSION_ABSENCE_MANAGE: Final = "absence_manage"
 
 # ----------------------------------------------------------------------
-# Abfrage-Intervalle (Rate Limits laut OpenAPI-Specs)
+# Abfrage-Intervalle (Rate Limits laut OpenAPI-Specs, je Benutzerkonto)
 # ----------------------------------------------------------------------
-# Aktive + letzte Einsätze: je 1 Request / 5 s pro Account. Einstellbar.
-DEFAULT_SCAN_INTERVAL: Final = 30
-MIN_SCAN_INTERVAL: Final = 10
-MAX_SCAN_INTERVAL: Final = 600
+# Seit 0.5.0 je API einstellbar (Optionen). Standard = so schnell, wie es
+# die Rate Limits erlauben. Werte in Sekunden.
+#
+# | API            | Endpunkt(e)                     | Limit            |
+# |----------------|---------------------------------|------------------|
+# | Operations API | /operations/active, /last       | je 1 / 5 s       |
+# | Operations API | /operations/units               | 1 / Minute       |
+# | ÖÖLFV-API      | /ooelfv/export/events           | 12 / Minute      |
+# | ÖÖLFV-API      | /ooelfv/export/units            | 1 / Minute       |
+# | User API       | /user/absence                   | 100 / Minute     |
+CONF_OPERATIONS_INTERVAL: Final = "operations_interval"
+CONF_EXPORT_INTERVAL: Final = "export_interval"
+CONF_USER_INTERVAL: Final = "user_interval"
 
-# Fahrzeuge (beide APIs): 1 Request / Minute. 65 s gegen Zeitabweichungen.
-UNITS_SCAN_INTERVAL: Final = timedelta(seconds=65)
+# (Option, Standard, Minimum) je API. Maximum für alle: MAX_INTERVAL.
+DEFAULT_OPERATIONS_INTERVAL: Final = 5
+MIN_OPERATIONS_INTERVAL: Final = 5
+DEFAULT_EXPORT_INTERVAL: Final = 5
+MIN_EXPORT_INTERVAL: Final = 5
+DEFAULT_USER_INTERVAL: Final = 1
+MIN_USER_INTERVAL: Final = 1
+MAX_INTERVAL: Final = 600
 
-# ÖÖLFV-Einsätze: 12 Requests / Minute erlaubt; die API ist langsam.
-EXPORT_EVENTS_SCAN_INTERVAL: Final = timedelta(seconds=30)
+# Bis 0.4.x hieß das Intervall der Einsätze `scan_interval` (Standard 30 s).
+LEGACY_CONF_SCAN_INTERVAL: Final = "scan_interval"
 
-# Abwesenheit: 100 / Minute; nach eigenen Änderungen sofort neu abgefragt.
-ABSENCE_SCAN_INTERVAL: Final = timedelta(minutes=5)
+# Fahrzeuge (beide APIs): 1 Request / Minute. Das Fahrzeug-Intervall ist das
+# Intervall der Quell-API, aber nie kürzer als das.
+UNITS_MIN_INTERVAL: Final = 60
+
+# Mindestabstand zwischen zwei Anfragen an denselben Endpunkt (Sekunden).
+# Der Client hält ihn selbst ein – auch über ein Neuladen des Eintrags
+# hinweg –, damit Home Assistant gar nicht erst in ein Rate Limit läuft.
+ENDPOINT_MIN_SPACING: Final[dict[str, float]] = {
+    "/operations/active": 5,
+    "/operations/last": 5,
+    "/operations/units": 60,
+    "/ooelfv/export/events": 5,
+    "/ooelfv/export/units": 60,
+    "/user/absence": 0.6,
+}
+
+# Die drei APIs (Schlüssel für Statistik und Diagnose-Entitäten), erkannt am
+# Pfad-Anfang.
+API_OPERATIONS: Final = "operations"
+API_EXPORT: Final = "export"
+API_USER: Final = "user"
+API_PREFIXES: Final[dict[str, str]] = {
+    "/operations/": API_OPERATIONS,
+    "/ooelfv/": API_EXPORT,
+    "/user/": API_USER,
+}
+ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_USER)
+
+# Bei HTTP 429 (oder wenn der Client selbst warten muss) behalten die
+# Entitäten ihre letzten Werte, solange diese höchstens so alt sind – bzw.
+# höchstens drei Abfrage-Intervalle, falls das länger ist. Danach werden sie
+# „nicht verfügbar“. Verbindungsfehler machen sie sofort „nicht verfügbar“.
+STALE_DATA_LIMIT: Final = timedelta(minutes=5)
 
 # Zeitüberschreitungen. Die ÖÖLFV-Export-API antwortet oft langsam.
 REQUEST_TIMEOUT: Final = timedelta(seconds=15)

@@ -17,6 +17,7 @@ from .conftest import (
     ACTIVE_URL,
     EXPORT_EVENTS_URL,
     FORBIDDEN,
+    LAST_URL,
     export_event,
     export_unit,
     mock_api,
@@ -134,6 +135,7 @@ async def test_no_data_attributes(
         "longitude",
         "source_type",
         "gps_accuracy",
+        "options",
     }
     registry = er.async_get(hass)
     ours = er.async_entries_for_config_entry(registry, mock_entry.entry_id)
@@ -288,38 +290,90 @@ async def test_legacy_entities_and_devices_removed(
     assert state(hass, ACTIVE) == STATE_OFF
 
 
-async def test_rate_limit_uses_retry_after(
+async def test_rate_limit_keeps_data_and_uses_retry_after(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Langes Retry-After: kein Sofort-Retry, nächster Versuch erst danach."""
+    """HTTP 429: letzte Werte bleiben, nächster Versuch erst nach Retry-After."""
     mock_api(aioclient_mock, active=[operation()])
     await setup_entry(hass, mock_entry)
     assert state(hass, ACTIVE) == STATE_ON
 
     aioclient_mock.clear_requests()
-    mock_api(
-        aioclient_mock,
-        statuses={ACTIVE_URL: (429, {"message": "Too many requests."})},
-    )
+    mock_api(aioclient_mock)
     aioclient_mock._mocks = [
         m for m in aioclient_mock._mocks if str(m.url) != ACTIVE_URL
     ]
     aioclient_mock.get(
         ACTIVE_URL, status=429, json={"message": "x"}, headers={"Retry-After": "120"}
     )
-    await tick(hass, freezer, 31)
-    assert state(hass, ACTIVE) == STATE_UNAVAILABLE
+    await tick(hass, freezer, 6)
     assert len(calls(aioclient_mock, ACTIVE_URL)) == 1
-    await tick(hass, freezer, 31)
+    # Kein „nicht verfügbar“ – die letzten Daten sind ja erst Sekunden alt.
+    assert state(hass, ACTIVE) == STATE_ON
+    assert state(hass, "sensor.fireops_operations_api_status") == "rate_limited"
+    assert state(hass, "sensor.fireops_operations_api_rate_limit_treffer") == "1"
+    await tick(hass, freezer, 60)
     assert len(calls(aioclient_mock, ACTIVE_URL)) == 1
 
     aioclient_mock.clear_requests()
     mock_api(aioclient_mock)
-    await tick(hass, freezer, 95)
+    await tick(hass, freezer, 61)
+    assert len(calls(aioclient_mock, ACTIVE_URL)) == 1
     assert state(hass, ACTIVE) == STATE_OFF
+    assert state(hass, "sensor.fireops_operations_api_status") == "ok"
+    # Wieder das normale Intervall (5 s).
+    assert mock_entry.runtime_data.operations.update_interval.total_seconds() == 5
+
+
+async def test_rate_limit_too_long_makes_unavailable(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Bleibt das Rate Limit länger als 5 Minuten, wird „nicht verfügbar“ gezeigt."""
+    mock_api(aioclient_mock, active=[operation()])
+    await setup_entry(hass, mock_entry)
+
+    aioclient_mock.clear_requests()
+    mock_api(
+        aioclient_mock,
+        statuses={ACTIVE_URL: (429, {"message": "Too many requests."})},
+    )
+    await tick(hass, freezer, 6)
+    assert state(hass, ACTIVE) == STATE_ON
+    # Ohne Retry-After: nächster Versuch nach 60 s.
+    for _ in range(4):
+        await tick(hass, freezer, 61)
+    assert state(hass, ACTIVE) == STATE_ON
+    for _ in range(2):
+        await tick(hass, freezer, 61)
+    assert state(hass, ACTIVE) == STATE_UNAVAILABLE
+
+
+async def test_rate_limit_on_last_keeps_fresh_active(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """429 nur bei /operations/last: neue aktive Einsätze werden trotzdem gezeigt."""
+    mock_api(aioclient_mock, active=[], last=[ENDED])
+    await setup_entry(hass, mock_entry)
+    assert state(hass, ACTIVE) == STATE_OFF
+
+    aioclient_mock.clear_requests()
+    mock_api(
+        aioclient_mock,
+        active=[operation()],
+        statuses={LAST_URL: (429, {"message": "Too many requests."})},
+    )
+    await tick(hass, freezer, 6)
+    assert state(hass, ACTIVE) == STATE_ON
+    assert state(hass, f"{PREV}_einsatzart") == "Technisch"
 
 
 async def test_setup_retry_on_server_error(

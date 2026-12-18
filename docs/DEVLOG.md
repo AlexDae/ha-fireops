@@ -455,3 +455,63 @@ many requests … Try again in 59/35/49 seconds“.
 - Tests: Neuladen nach 20 s → keine neue Anfrage, Werte sichtbar, nächste
   Anfrage nach dem Intervall; Neuladen nach > 1 Minute → sofortige Anfrage.
   83 Tests grün.
+
+## 2026-12-18 10:15 – 0.5.0: Intervall je API, 429 ohne „nicht verfügbar“, Gerät „FireOPS“
+
+**Wunsch des Besitzers:** Abfrage-Intervall je API (User, Operations, ÖÖLFV)
+einstellbar, begrenzt durch die Rate Limits, Standard schnellstmöglich. Bei
+„Too many requests“ sollen die Entitäten nicht auf „nicht verfügbar“ gehen.
+Neues Gerät „FireOPS“ mit den Datenständen je API als Zeitstempel und
+weiteren Health-Infos (Anfragen usw.).
+
+**Best Practices geprüft** (Regelseiten über contributors.home-assistant.io,
+developers.home-assistant.io ist aus der Sitzung gesperrt):
+- `appropriate-polling`: Intervall ist Entscheidung des Entwicklers, kein
+  Feld im Config Flow → bewusste, dokumentierte Abweichung (Wunsch).
+- `entity-unavailable`: „An entity that keeps showing its last value after
+  the device went offline is lying.“ → Abweichung nur für HTTP 429 und nur
+  bis 5 Minuten; ein Rate Limit ist kein Ausfall, und der Datenstand-Sensor
+  zeigt das Alter. Verbindungs-/Serverfehler weiterhin sofort „nicht
+  verfügbar“.
+- `diagnostics`: Token und Koordinaten schwärzen → umgesetzt, wir geben gar
+  keine Einsatzinhalte aus.
+- Entwickler-Blog: heute früh (Stand 18.12.) geprüft, nichts Neues.
+
+**Umsetzung:**
+- Optionen: `operations_interval` (5–600 s, Std. 5), `export_interval`
+  (5–600 s, Std. 5), `user_interval` (1–600 s, Std. 1). Werte unter dem
+  Minimum werden angehoben. Fahrzeuge: Intervall der Quell-API, mind. 60 s
+  (vorher fest 65 s). Migration 2.1 → 2.2: `scan_interval` →
+  `operations_interval` (MINOR_VERSION 2).
+- Neues Modul `tracking.py` mit `RequestTracker` je Eintrag in `hass.data`
+  (übersteht Neuladen): Mindestabstand je Endpunkt (aus den Rate Limits),
+  Statistik je API (Anfragen, Fehler, Rate-Limit-Treffer, Antwortzeit,
+  letzter Fehler, `X-RateLimit-Limit/Remaining`), letzte Fahrzeugdaten. Das
+  frühere `UnitsMemory` aus 0.4.1 ist darin aufgegangen; der Sonderfall
+  „Neuladen innerhalb einer Minute“ erledigt jetzt der allgemeine
+  Mindestabstand.
+- Client: mit Tracker wartet er Restzeiten bis 10 s ab, sonst
+  `FireOpsRateLimitError(local=True)` ohne Server-Anfrage. Der Config Flow
+  nutzt den Client weiter ohne Tracker.
+- Coordinators haben eine gemeinsame Basis: Grund-Intervall, `data_updated`
+  (Datenstand), `_rate_limited` (letzte Daten behalten, Intervall
+  vorübergehend = `Retry-After`, ohne Angabe ≥ 60 s; nach Erfolg zurück),
+  `_async_refresh_finished` → Tracker benachrichtigt die Diagnose-Entitäten
+  (auch bei wiederholten Fehlern, die HA nicht erneut meldet). Operations:
+  429 nur auf `/last` → frische aktive Einsätze + vorige Liste.
+- Gerät „FireOPS“ (Kennung `<entry_id>_service` – die alten Kennungen
+  `<entry_id>` und `_operations` werden als Altlast gelöscht), alles
+  Diagnose, immer verfügbar: 4 × Datenstand, je API Status/Fehler/Rate-Limit-
+  Treffer/letzter Fehler (sichtbar) und Anfragen/Antwortzeit/letzte Anfrage/
+  letzter Fehler am/verbleibende Anfragen/Intervall (deaktiviert, weil sie
+  sich bei jeder Abfrage ändern), 4 Binärsensoren „Berechtigung …“ (Namen
+  über `translation_placeholders`).
+- `diagnostics.py`: Token geschwärzt, nur Zahlen/Zeitpunkte/Zustände.
+- Hinweis in der Doku: Datenstand-Sensoren erzeugen viele DB-Einträge;
+  Recorder-Ausschluss als Beispiel.
+- Tests: neue `tests/test_health.py`, Erweiterungen in `test_api.py`,
+  `test_config_flow.py`, `test_operations.py`, `test_units.py`. 102 Tests
+  grün, Abdeckung 99 %, jedes Modul ≥ 96 %.
+- Doku: README (Optionen, Rate-Limit-Verhalten, Gerät „FireOPS“,
+  Datenschutz/Datenbank, Fehlersuche), ARCHITEKTUR, ENTWICKLUNG,
+  HA-BEST-PRACTICES, quality_scale.yaml, CHANGELOG.

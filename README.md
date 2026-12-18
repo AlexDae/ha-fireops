@@ -162,6 +162,55 @@ data:
 
 Jede neue Abwesenheit **ersetzt** laut API alle noch offenen.
 
+### Gerät „FireOPS“ (Zustand der Integration)
+
+Alles hier ist **⚙ Diagnose** und beschreibt, wie aktuell die Daten sind und
+ob die Abfragen klappen. Das Gerät ist immer verfügbar – auch wenn die
+Einsatz-Entitäten gerade „nicht verfügbar“ sind.
+
+**Datenstände** – wann die Daten zuletzt erfolgreich geladen wurden:
+
+| Entität | Datensatz (API) |
+|---|---|
+| ● `sensor.fireops_datenstand_einsatze` | aktive + letzte Einsätze (Operations API) |
+| ● `sensor.fireops_datenstand_oolfv_einsatze` | Einsatzdetails (ÖÖLFV-API); „nicht verfügbar“ ohne `event:export` |
+| ● `sensor.fireops_datenstand_fahrzeuge` | Fahrzeuge (ÖÖLFV-API, sonst Operations API) |
+| ● `sensor.fireops_datenstand_abwesenheit` | Abwesenheit (User API); nur mit `absence:manage` |
+
+**Je API** (`operations_api`, `oolfv_api`, `user_api`), z. B.
+`sensor.fireops_operations_api_status`. Zähler laufen seit dem letzten Start
+von Home Assistant:
+
+| Entität (Endung) | Inhalt |
+|---|---|
+| ● `_status` | OK · Rate Limit erreicht · Anmeldung fehlgeschlagen · Permission fehlt · Konto gesperrt · Fehler |
+| ● `_fehler` | Anzahl fehlgeschlagener Anfragen |
+| ● `_rate_limit_treffer` | wie oft FireOPS „Zu viele Anfragen“ (HTTP 429) geantwortet hat |
+| ● `_letzter_fehler` | Meldung des letzten Fehlers |
+| ○ `_anfragen` | Anzahl Anfragen an den Server |
+| ○ `_antwortzeit` | Dauer der letzten Anfrage (ms) |
+| ○ `_letzte_anfrage` | Zeitpunkt der letzten Anfrage |
+| ○ `_letzter_fehler_am` | Zeitpunkt des letzten Fehlers |
+| ○ `_verbleibende_anfragen` | Header `X-RateLimit-Remaining` der letzten Antwort (falls die API ihn schickt) |
+| ○ `_abfrage_intervall` | aktuelles Intervall in s – nach einem Rate Limit vorübergehend länger |
+
+Die mit ○ ändern sich bei jeder Abfrage und sind deshalb standardmäßig
+deaktiviert (siehe [Datenschutz und Datenbank](#datenschutz)).
+
+**Berechtigungen** des Tokens – `an` = vorhanden, `aus` = fehlt,
+`unbekannt` = (noch) nicht geprüft:
+
+| Entität | Hinweis |
+|---|---|
+| ● `binary_sensor.fireops_berechtigung_operation_read` | Pflicht, immer `an` |
+| ● `binary_sensor.fireops_berechtigung_event_export` | `unbekannt` bis zur ersten ÖÖLFV-Antwort |
+| ● `binary_sensor.fireops_berechtigung_unit_read` | `unbekannt`, solange die Fahrzeuge aus der ÖÖLFV-API kommen (dann wird `unit:read` nie gebraucht) |
+| ● `binary_sensor.fireops_berechtigung_absence_manage` | |
+
+**Diagnose-Datei:** **Geräte & Dienste → FireOPS → ⋮ → Diagnose
+herunterladen** liefert dieselben Zahlen als Datei für Fehlerberichte – ohne
+Token und ohne Einsatzinhalte (keine Adressen, Namen, Koordinaten).
+
 ## Voraussetzungen
 
 - Home Assistant **2026.2** oder neuer (das Symbol erscheint ab 2026.3)
@@ -250,19 +299,45 @@ FireOPS → ⋮ → Neu laden**. Hast du einen neuen Token angelegt:
 
 **Geräte & Dienste → FireOPS → Konfigurieren:**
 
-- **Abfrage-Intervall** für Einsätze (Standard 30 s, erlaubt 10–600 s)
-- **Dauer beim Einschalten der Abwesenheit** (Standard 24 h, erlaubt
-  1–720 h; nur mit `absence:manage`)
+Je API ein **Abfrage-Intervall**. Standard ist jeweils so schnell, wie die
+FireOPS-Rate-Limits es erlauben; kürzere Werte lässt der Dialog nicht zu.
 
-| Daten | Intervall | API-Limit |
-|---|---|---|
-| Aktive + letzte Einsätze | 30 s (einstellbar) | je 1 Anfrage / 5 s |
-| ÖÖLFV-Einsätze | 30 s, Zeitüberschreitung 60 s | 12 / Minute |
-| Fahrzeuge | 65 s | 1 / Minute |
-| Abwesenheit | 5 min, sofort nach eigenen Änderungen | 100 / Minute |
+| Option | Standard | erlaubt | API-Limit |
+|---|---|---|---|
+| Abfrage-Intervall Operations API (aktive + letzte Einsätze) | 5 s | 5–600 s | je 1 Anfrage / 5 s |
+| Abfrage-Intervall ÖÖLFV-API (Einsatzdetails) | 5 s | 5–600 s | 12 / Minute |
+| Abfrage-Intervall User API (Abwesenheit) | 1 s | 1–600 s | 100 / Minute |
+| Dauer beim Einschalten der Abwesenheit | 24 h | 1–720 h | – (nur mit `absence:manage`) |
 
-Meldet die API „Zu viele Anfragen“, wartet die Integration so lange, wie die
-API es verlangt (`Retry-After`).
+**Fahrzeuge** haben kein eigenes Intervall: Sie werden so oft abgefragt wie
+ihre Quell-API (ÖÖLFV, sonst Operations), aber höchstens **einmal pro
+Minute** – mehr erlaubt FireOPS für Fahrzeuge nicht.
+
+Das Intervall zählt ab dem Ende einer Abfrage. Die ÖÖLFV-API braucht oft
+viele Sekunden für eine Antwort (Zeitüberschreitung nach 60 s); „5 s“
+heißt dort also „5 s nach der letzten Antwort“. Nach eigenen Änderungen an
+der Abwesenheit wird sofort neu abgefragt.
+
+**Schutz vor „Zu viele Anfragen“ (HTTP 429):**
+
+- Die Integration merkt sich je Endpunkt, wann sie zuletzt gefragt hat – auch
+  über ein Neuladen des Eintrags hinweg (z. B. nach dem Einschalten einer
+  Entität). Sie fragt nie öfter, als das Limit erlaubt; kurze Wartezeiten
+  (bis 10 s) wartet sie ab, sonst verschiebt sie die Abfrage.
+- Antwortet FireOPS trotzdem mit 429 (z. B. weil ein anderes Programm mit
+  demselben Konto fragt), **bleiben die letzten Werte sichtbar**, statt auf
+  „nicht verfügbar“ zu springen. Die nächste Abfrage kommt nach der von
+  FireOPS genannten Wartezeit (`Retry-After`, ohne Angabe nach 60 s).
+- Das gilt höchstens **5 Minuten** lang (bei langen Intervallen: 3
+  Intervalle). Sind die Daten älter, werden die Entitäten „nicht
+  verfügbar“ – veraltete Einsatzdaten sollen nicht als aktuell erscheinen.
+  Wie alt sie gerade sind, zeigen die Sensoren „Datenstand …“.
+- Verbindungs- und Serverfehler machen die Entitäten weiterhin **sofort**
+  „nicht verfügbar“.
+
+Hinweis: Home Assistant rät Integrationen, das Intervall nicht einstellbar zu
+machen. Hier ist es auf ausdrücklichen Wunsch trotzdem so – begrenzt durch
+die Rate Limits (Details: [docs/HA-BEST-PRACTICES.md](docs/HA-BEST-PRACTICES.md)).
 
 ### Wenn der Token abgelehnt wird
 
@@ -317,6 +392,18 @@ Funkgruppe) können einige Sekunden nach dem Auslöser ankommen.
   [Recorder-Konfiguration](https://www.home-assistant.io/integrations/recorder/)
   ausschließen.
 - Fahrzeugpositionen werden wie jeder `device_tracker` im Verlauf gespeichert.
+- **Datenbank:** Die Sensoren „Datenstand …“ ändern sich bei jeder Abfrage –
+  mit den Standard-Intervallen alle paar Sekunden (Abwesenheit jede
+  Sekunde). Das sind viele Einträge in der Datenbank. Wer den Verlauf dieser
+  Werte nicht braucht, schließt sie aus (`configuration.yaml`, danach Home
+  Assistant neu starten):
+
+  ```yaml
+  recorder:
+    exclude:
+      entity_globs:
+        - sensor.fireops_datenstand_*
+  ```
 - Der Token wird nur in der Home-Assistant-Konfiguration gespeichert und nur
   an `einsatz.bfk-perg.at` gesendet.
 
@@ -335,7 +422,8 @@ versehentlich etwas eingecheckt wird – Details in
 | Alle FireOPS-Entitäten „nicht verfügbar“ | Hinweis „Erneut authentifizieren“ prüfen; sonst Log (siehe unten) |
 | Einzelne Sensoren fehlen | Sie sind standardmäßig deaktiviert: Gerät → Entitäten → einschalten |
 | Werte zum letzten Einsatz fehlen teils | ÖÖLFV-Details gibt es nur bis 3 Tage nach Einsatzende |
-| „Too many requests“ im Log | Einzelne Meldungen sind harmlos, die Integration wartet dann so lange wie verlangt. Häufen sie sich, fragt ein anderes Programm mit demselben Konto dieselben Daten ab |
+| „Too many requests“ im Log | Seit 0.5.0 selten: Die Integration hält die Limits selbst ein, und bei einem 429 bleiben die Werte bis zu 5 Minuten sichtbar. Häufen sich Treffer (`sensor.fireops_…_rate_limit_treffer`), fragt wohl ein anderes Programm mit demselben Konto dieselben Daten ab – Intervall in den Optionen erhöhen |
+| Werte aktualisieren sich nicht | `sensor.fireops_datenstand_…` und `sensor.fireops_…_status` am Gerät „FireOPS“ zeigen, welche API hängt und warum |
 
 Ausführliches Logging: **Einstellungen → Geräte & Dienste → FireOPS → ⋮ →
 Debug-Protokollierung aktivieren**, oder in `configuration.yaml`:

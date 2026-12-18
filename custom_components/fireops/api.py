@@ -11,12 +11,19 @@ Integration keine Statuscodes kennen muss.
 Wichtig für „nicht endlos probieren“: Bei 401/403 wird hier NIE wiederholt.
 Nur bei 429 mit kurzer Wartezeit gibt es genau einen zweiten Versuch, und
 das nur bei lesenden Abfragen (GET).
+
+Seit 0.5.0 kann der Client einen `RequestTracker` bekommen (siehe
+tracking.py). Dann hält er je Endpunkt den Mindestabstand laut Rate Limit
+ein und führt eine Statistik je API. Der Config Flow nutzt den Client ohne
+Tracker.
 """
 
 from __future__ import annotations
 
 import asyncio
 from datetime import datetime
+import math
+from time import monotonic
 from typing import Any
 
 import aiohttp
@@ -33,6 +40,14 @@ from .const import (
     LOGGER,
     MAX_RETRY_AFTER,
     REQUEST_TIMEOUT,
+)
+from .tracking import (
+    STATUS_ACCOUNT_BLOCKED,
+    STATUS_AUTH_FAILED,
+    STATUS_ERROR,
+    STATUS_NO_PERMISSION,
+    STATUS_RATE_LIMITED,
+    RequestTracker,
 )
 
 
@@ -71,10 +86,17 @@ class FireOpsNoFiredepartmentError(FireOpsUnprocessableError):
 class FireOpsRateLimitError(FireOpsError):
     """HTTP 429: Rate Limit überschritten."""
 
-    def __init__(self, message: str, retry_after: int | None) -> None:
-        """Speichert die vom Server genannte Wartezeit in Sekunden."""
+    def __init__(
+        self, message: str, retry_after: int | None, *, local: bool = False
+    ) -> None:
+        """Speichert die Wartezeit in Sekunden.
+
+        `local=True`: Der Client hat gar nicht erst gefragt, weil der
+        Mindestabstand zum Endpunkt noch nicht um ist (kein Treffer am Server).
+        """
         super().__init__(message)
         self.retry_after = retry_after
+        self.local = local
 
 
 class FireOpsClient:
@@ -85,11 +107,13 @@ class FireOpsClient:
         session: aiohttp.ClientSession,
         token: str,
         base_url: str = DEFAULT_BASE_URL,
+        tracker: RequestTracker | None = None,
     ) -> None:
         """Client mit der von Home Assistant verwalteten HTTP-Session anlegen."""
         self._session = session
         self._token = token
         self._base_url = base_url.rstrip("/")
+        self._tracker = tracker
 
     # ------------------------------------------------------------------
     # Operations API
@@ -209,12 +233,57 @@ class FireOpsClient:
         json: dict[str, Any] | None = None,
         timeout: float = REQUEST_TIMEOUT.total_seconds(),
     ) -> Any:
-        """Request ausführen und das JSON oder eine passende Ausnahme liefern."""
+        """Request ausführen; mit Tracker: Abstand einhalten und mitschreiben."""
+        tracker = self._tracker
+        if tracker is None:
+            return await self._send(method, path, json, timeout)
+
+        if (wait := tracker.wait_time(path)) > 0:
+            if wait > MAX_RETRY_AFTER:
+                # Nicht fragen – der Server würde sicher mit 429 antworten.
+                raise FireOpsRateLimitError(
+                    f"Mindestabstand zu {path} noch nicht um",
+                    math.ceil(wait),
+                    local=True,
+                )
+            LOGGER.debug("Warte %.1f s vor der Anfrage an %s", wait, path)
+            await asyncio.sleep(wait)
+
+        tracker.request_started(path)
+        try:
+            data = await self._send(method, path, json, timeout)
+        except FireOpsRateLimitError as err:
+            tracker.request_failed(path, STATUS_RATE_LIMITED, str(err))
+            raise
+        except FireOpsAccountBlockedError as err:
+            tracker.request_failed(path, STATUS_ACCOUNT_BLOCKED, str(err))
+            raise
+        except FireOpsPermissionError as err:
+            tracker.request_failed(path, STATUS_NO_PERMISSION, str(err))
+            raise
+        except FireOpsAuthError as err:
+            tracker.request_failed(path, STATUS_AUTH_FAILED, str(err))
+            raise
+        except FireOpsError as err:
+            tracker.request_failed(path, STATUS_ERROR, str(err))
+            raise
+        tracker.request_succeeded(path)
+        return data
+
+    async def _send(
+        self,
+        method: str,
+        path: str,
+        json: dict[str, Any] | None,
+        timeout: float,
+    ) -> Any:
+        """Den eigentlichen HTTP-Request senden und auswerten."""
         url = f"{self._base_url}{path}"
         headers = {
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/json",
         }
+        start = monotonic()
         try:
             async with self._session.request(
                 method,
@@ -223,6 +292,10 @@ class FireOpsClient:
                 json=json,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as response:
+                if self._tracker is not None:
+                    self._tracker.response_received(
+                        path, monotonic() - start, response.headers
+                    )
                 if response.status in (200, 201):
                     return await response.json(content_type=None)
 
@@ -241,6 +314,8 @@ class FireOpsClient:
                     )
                 raise FireOpsConnectionError(f"HTTP {response.status}: {message}")
         except (aiohttp.ClientError, TimeoutError) as err:
+            if self._tracker is not None:
+                self._tracker.response_received(path, monotonic() - start)
             raise FireOpsConnectionError(
                 f"Verbindung zu FireOPS fehlgeschlagen: {err}"
             ) from err

@@ -224,8 +224,8 @@ async def test_reload_after_a_minute_queries_immediately(
     await setup_entry(hass, mock_entry)
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
 
-    memory = mock_entry.runtime_data.units.memory
-    memory.last_request -= timedelta(seconds=70)
+    tracker = mock_entry.runtime_data.tracker
+    tracker.last_request["/ooelfv/export/units"] -= timedelta(seconds=70)
     assert await hass.config_entries.async_reload(mock_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 2

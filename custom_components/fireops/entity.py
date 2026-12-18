@@ -8,6 +8,10 @@ Gerätestruktur je Config Entry:
 | Letzter Einsatz    | `<entry_id>_previous`      | Einsatz davor (offen oder beendet)    |
 | <Fahrzeugname> …   | `<entry_id>_unit_<unid>`   | je Einheit                            |
 | Abwesenheit        | `<entry_id>_absence`       | nur mit Permission `absence:manage`   |
+| FireOPS            | `<entry_id>_service`       | Datenstände und Zustand der APIs      |
+
+Achtung: Die Kennungen `<entry_id>` und `<entry_id>_operations` gehörten zu
+Geräten früherer Versionen und werden beim Start gelöscht (__init__.py).
 
 Alle Werte sind eigene Entitäten – es gibt bewusst keine Attribute.
 """
@@ -18,6 +22,7 @@ from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
@@ -187,4 +192,40 @@ class FireOpsAbsenceEntity(CoordinatorEntity[AbsenceCoordinator]):
             manufacturer="FireOPS",
             entry_type=DeviceEntryType.SERVICE,
             configuration_url=CONFIGURATION_URL,
+        )
+
+
+class FireOpsServiceEntity(Entity):
+    """Diagnose-Entität am Gerät „FireOPS“ (Datenstände, Zustand der APIs).
+
+    Hört nicht auf einen einzelnen Coordinator, sondern auf den
+    `RequestTracker`: Der meldet sich nach jeder Abfrage – auch nach
+    fehlgeschlagenen, die ein Coordinator seinen Zuhörern nicht meldet.
+    Die Entität ist immer verfügbar; sie beschreibt ja gerade, ob die
+    Abfragen klappen.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, data: FireOpsRuntimeData, key: str) -> None:
+        """Entität mit Schlüssel `key` anlegen."""
+        self._runtime = data
+        entry_id = data.operations.config_entry.entry_id
+        self._attr_unique_id = f"{entry_id}_service_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{entry_id}_service")},
+            translation_key="service",
+            manufacturer="FireOPS",
+            model="API",
+            entry_type=DeviceEntryType.SERVICE,
+            configuration_url=CONFIGURATION_URL,
+        )
+
+    async def async_added_to_hass(self) -> None:
+        """Nach jeder Abfrage neu schreiben."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self._runtime.tracker.async_add_listener(self.async_write_ha_state)
         )

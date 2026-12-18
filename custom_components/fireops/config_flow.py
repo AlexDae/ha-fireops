@@ -9,8 +9,12 @@
   der Einrichtung würde sonst ans Limit stoßen.
 - **Erneut authentifizieren:** startet, wenn der Token abgelehnt wird.
 - **Neu konfigurieren:** Token austauschen.
-- **Optionen:** Abfrage-Intervall der Einsätze, Dauer der Abwesenheit beim
+- **Optionen:** Abfrage-Intervall je API (Operations, ÖÖLFV, User; Standard
+  = so schnell wie die Rate Limits erlauben), Dauer der Abwesenheit beim
   Einschalten. Speichern lädt den Eintrag neu (`OptionsFlowWithReload`).
+  Bewusste Abweichung von der HA-Regel „appropriate-polling“ (Intervall ist
+  keine Option): ausdrücklicher Wunsch des Besitzers, siehe
+  docs/HA-BEST-PRACTICES.md.
 
 Hinweis: Seit HA 2026.12 ist ein eigener Update-Listener zusammen mit den
 Reload-Methoden des Config Flows (`async_update_reload_and_abort`) verboten.
@@ -30,7 +34,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_API_TOKEN, CONF_SCAN_INTERVAL
+from homeassistant.const import CONF_API_TOKEN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -54,20 +58,34 @@ from .api import (
 )
 from .const import (
     CONF_ABSENCE_DURATION,
+    CONF_EXPORT_INTERVAL,
+    CONF_OPERATIONS_INTERVAL,
+    CONF_USER_INTERVAL,
     DEFAULT_ABSENCE_DURATION,
-    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_EXPORT_INTERVAL,
+    DEFAULT_OPERATIONS_INTERVAL,
+    DEFAULT_USER_INTERVAL,
     DOMAIN,
     INTEGRATION_NAME,
     LOGGER,
     MAX_ABSENCE_DURATION,
-    MAX_SCAN_INTERVAL,
+    MAX_INTERVAL,
     MIN_ABSENCE_DURATION,
-    MIN_SCAN_INTERVAL,
+    MIN_EXPORT_INTERVAL,
+    MIN_OPERATIONS_INTERVAL,
+    MIN_USER_INTERVAL,
     TOKEN_URL,
 )
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry
+
+# Intervall-Optionen: (Schlüssel, Standard, Minimum laut Rate Limit).
+INTERVAL_OPTIONS: tuple[tuple[str, int, int], ...] = (
+    (CONF_OPERATIONS_INTERVAL, DEFAULT_OPERATIONS_INTERVAL, MIN_OPERATIONS_INTERVAL),
+    (CONF_EXPORT_INTERVAL, DEFAULT_EXPORT_INTERVAL, MIN_EXPORT_INTERVAL),
+    (CONF_USER_INTERVAL, DEFAULT_USER_INTERVAL, MIN_USER_INTERVAL),
+)
 
 TOKEN_SCHEMA = vol.Schema(
     {
@@ -114,6 +132,7 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config Flow für FireOPS."""
 
     VERSION = 2
+    MINOR_VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -203,24 +222,24 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
         """Optionen einstellen."""
         options = self.config_entry.options
         if user_input is not None:
-            data = {**options, CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL])}
+            data = {**options}
+            for key, _default, minimum in INTERVAL_OPTIONS:
+                data[key] = min(MAX_INTERVAL, max(minimum, int(user_input[key])))
             if CONF_ABSENCE_DURATION in user_input:
                 data[CONF_ABSENCE_DURATION] = int(user_input[CONF_ABSENCE_DURATION])
             return self.async_create_entry(data=data)
 
         schema: dict[Any, Any] = {
-            vol.Required(
-                CONF_SCAN_INTERVAL,
-                default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-            ): NumberSelector(
+            vol.Required(key, default=options.get(key, default)): NumberSelector(
                 NumberSelectorConfig(
-                    min=MIN_SCAN_INTERVAL,
-                    max=MAX_SCAN_INTERVAL,
+                    min=minimum,
+                    max=MAX_INTERVAL,
                     step=1,
                     unit_of_measurement="s",
                     mode=NumberSelectorMode.BOX,
                 )
             )
+            for key, default, minimum in INTERVAL_OPTIONS
         }
         # Nur sinnvoll, wenn es den Schalter „Abwesenheit“ gibt.
         if (

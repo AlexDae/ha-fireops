@@ -1,18 +1,19 @@
 """DataUpdateCoordinators: fragen die API zyklisch ab.
 
-| Coordinator              | Endpunkte                                  | Intervall     | Permission |
-|--------------------------|--------------------------------------------|---------------|------------|
-| OperationsCoordinator    | /operations/active + /operations/last      | Option (30 s) | operation:read (Pflicht) |
-| ExportEventsCoordinator  | /ooelfv/export/events                      | 30 s          | event:export |
-| UnitsCoordinator         | /ooelfv/export/units, sonst /operations/units | 65 s       | event:export bzw. unit:read |
-| AbsenceCoordinator       | /user/absence                              | 5 min         | absence:manage |
+| Coordinator              | Endpunkte                                     | Intervall (Standard)        | Permission |
+|--------------------------|-----------------------------------------------|-----------------------------|------------|
+| OperationsCoordinator    | /operations/active + /operations/last         | Operations API (5 s)        | operation:read (Pflicht) |
+| ExportEventsCoordinator  | /ooelfv/export/events                         | ÖÖLFV-API (5 s)             | event:export |
+| UnitsCoordinator         | /ooelfv/export/units, sonst /operations/units | wie Quell-API, mind. 60 s   | event:export bzw. unit:read |
+| AbsenceCoordinator       | /user/absence                                 | User API (1 s)              | absence:manage |
 
 **Keine endlosen Versuche:**
 - Anmeldefehler (401, oder 403 bei Pflicht-Permission) -> Polling dieses
   Coordinators endgültig aus + `ConfigEntryAuthFailed` (Reauth-Dialog).
 - Fehlt eine optionale Permission (403) -> dieser Teil wird abgeschaltet,
   nie wieder abgefragt, und es erscheint ein Reparatur-Hinweis.
-- 429 -> nächste Abfrage frühestens nach `Retry-After`.
+- 429 -> nächste Abfrage frühestens nach `Retry-After`. Bis dahin bleiben
+  die letzten Daten sichtbar (höchstens `STALE_DATA_LIMIT` alt).
 """
 
 from __future__ import annotations
@@ -21,8 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     HomeAssistantError,
@@ -43,17 +43,22 @@ from .api import (
     FireOpsUnprocessableError,
 )
 from .const import (
-    ABSENCE_SCAN_INTERVAL,
-    DEFAULT_SCAN_INTERVAL,
+    CONF_EXPORT_INTERVAL,
+    CONF_OPERATIONS_INTERVAL,
+    CONF_USER_INTERVAL,
+    DEFAULT_EXPORT_INTERVAL,
+    DEFAULT_OPERATIONS_INTERVAL,
+    DEFAULT_USER_INTERVAL,
     DOMAIN,
-    EXPORT_EVENTS_SCAN_INTERVAL,
     LOGGER,
     PERMISSION_ABSENCE_MANAGE,
     PERMISSION_EVENT_EXPORT,
     PERMISSION_UNIT_READ,
-    UNITS_SCAN_INTERVAL,
+    STALE_DATA_LIMIT,
+    UNITS_MIN_INTERVAL,
 )
 from .models import OperationsData, parse_datetime, unit_key
+from .tracking import RequestTracker
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry
@@ -125,9 +130,86 @@ def translate_api_error(err: FireOpsError) -> Exception:
 
 
 class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
-    """Gemeinsame Basis: Fehlerübersetzung, Polling-Stopp, Berechtigungen."""
+    """Gemeinsame Basis: Intervall, Fehlerübersetzung, Rate Limits, Statistik."""
 
     config_entry: FireOpsConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: FireOpsConfigEntry,
+        client: FireOpsClient,
+        tracker: RequestTracker,
+        name: str,
+        interval: timedelta,
+    ) -> None:
+        """Coordinator mit Grund-Intervall anlegen."""
+        super().__init__(
+            hass,
+            LOGGER,
+            config_entry=entry,
+            name=f"{DOMAIN}_{name}",
+            update_interval=interval,
+        )
+        self.client = client
+        self.tracker = tracker
+        self.base_interval = interval
+        # Zeitpunkt der letzten erfolgreich geladenen Daten („Datenstand“).
+        self.data_updated: datetime | None = None
+        # True, solange wegen Rate Limit die letzten Daten gezeigt werden.
+        self.rate_limited = False
+
+    @callback
+    def _async_refresh_finished(self) -> None:
+        """Nach jeder Abfrage (auch fehlgeschlagener) die Diagnose aktualisieren."""
+        self.tracker.async_notify()
+
+    def _set_base_interval(self, interval: timedelta) -> None:
+        """Grund-Intervall ändern (z. B. Fahrzeuge nach Quellwechsel)."""
+        self.base_interval = interval
+        if self.update_interval is not None:
+            self.update_interval = interval
+
+    def _success(self, data: DataT) -> DataT:
+        """Neue Daten übernehmen; ein Rate-Limit-Aufschub endet."""
+        self.data_updated = dt_util.utcnow()
+        self.rate_limited = False
+        if self.update_interval is not None:
+            self.update_interval = self.base_interval
+        return data
+
+    def _data_fresh(self) -> bool:
+        """Sind die vorhandenen Daten jung genug, um sie weiter zu zeigen?"""
+        if self.data is None or self.data_updated is None:
+            return False
+        limit = max(STALE_DATA_LIMIT, 3 * self.base_interval)
+        return dt_util.utcnow() - self.data_updated <= limit
+
+    def _rate_limited(self, err: FireOpsRateLimitError) -> DataT:
+        """HTTP 429 (oder Mindestabstand): letzte Daten behalten, später fragen.
+
+        Die Entitäten bleiben verfügbar, solange die Daten nicht älter als
+        `STALE_DATA_LIMIT` (bzw. 3 Intervalle) sind. Die nächste Abfrage kommt
+        nach `Retry-After`; ohne Angabe nach dem Intervall, mindestens 60 s.
+        Gibt es keine (jungen) Daten, wird die Abfrage als fehlgeschlagen
+        gemeldet – die Entitäten werden „nicht verfügbar“.
+        """
+        if not self._data_fresh():
+            raise self._api_error(err)
+        if err.retry_after:
+            delay = timedelta(seconds=max(1, err.retry_after))
+        else:
+            delay = max(self.base_interval, timedelta(seconds=60))
+        if self.update_interval is not None:
+            self.update_interval = delay
+        self.rate_limited = True
+        LOGGER.debug(
+            "%s: Rate Limit (%s), zeige letzte Daten, nächste Abfrage in %s",
+            self.name,
+            "lokal" if err.local else "Server",
+            delay,
+        )
+        return self.data  # type: ignore[return-value]
 
     def _api_error(self, err: FireOpsError) -> Exception:
         """Fehler übersetzen; bei Anmeldefehler Polling endgültig abschalten.
@@ -137,14 +219,22 @@ class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
         als Zuhörer anmeldet. Ohne Intervall bleibt es dabei. Erst ein neuer
         Token lädt den Eintrag mit frischen Coordinators neu.
         """
+        self.rate_limited = False
         if isinstance(err, FireOpsAuthError):
             self.update_interval = None
+        elif self.update_interval is not None:
+            self.update_interval = self.base_interval
         return translate_api_error(err)
 
     def _disable(self, permission: str) -> None:
         """Teil wegen fehlender Permission abschalten – einmal, ohne Wiederholung."""
         self.update_interval = None
         create_permission_issue(self.hass, self.config_entry, permission)
+
+
+def option_interval(entry: FireOpsConfigEntry, key: str, default: int) -> timedelta:
+    """Intervall aus den Optionen (Sekunden)."""
+    return timedelta(seconds=int(entry.options.get(key, default)))
 
 
 # ----------------------------------------------------------------------
@@ -156,26 +246,43 @@ class OperationsCoordinator(FireOpsCoordinator[OperationsData]):
     """Aktive und letzte Einsätze – der schnelle Auslöser."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
+        self,
+        hass: HomeAssistant,
+        entry: FireOpsConfigEntry,
+        client: FireOpsClient,
+        tracker: RequestTracker,
     ) -> None:
-        """Coordinator mit dem Intervall aus den Optionen anlegen."""
-        interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        """Coordinator mit dem Intervall der Operations API anlegen."""
         super().__init__(
             hass,
-            LOGGER,
-            config_entry=entry,
-            name=f"{DOMAIN}_operations",
-            update_interval=timedelta(seconds=interval),
+            entry,
+            client,
+            tracker,
+            "operations",
+            option_interval(
+                entry, CONF_OPERATIONS_INTERVAL, DEFAULT_OPERATIONS_INTERVAL
+            ),
         )
-        self.client = client
 
     async def _async_update_data(self) -> OperationsData:
         try:
             active = await self.client.async_get_active_operations()
-            last = await self.client.async_get_last_operations()
+        except FireOpsRateLimitError as err:
+            return self._rate_limited(err)
         except FireOpsError as err:
             raise self._api_error(err) from err
-        return OperationsData(active=active, last=last)
+        try:
+            last = await self.client.async_get_last_operations()
+        except FireOpsRateLimitError as err:
+            if self.data is None:
+                raise self._api_error(err) from err
+            # Die aktiven Einsätze sind frisch – nur die Liste der letzten
+            # Einsätze kommt diesmal aus der vorigen Abfrage.
+            LOGGER.debug("Rate Limit auf /operations/last, nutze vorige Liste")
+            last = self.data.last
+        except FireOpsError as err:
+            raise self._api_error(err) from err
+        return self._success(OperationsData(active=active, last=last))
 
 
 # ----------------------------------------------------------------------
@@ -187,17 +294,21 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
     """Einsatzdetails aus der ÖÖLFV-Export-API (langsam, optional)."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
+        self,
+        hass: HomeAssistant,
+        entry: FireOpsConfigEntry,
+        client: FireOpsClient,
+        tracker: RequestTracker,
     ) -> None:
-        """Coordinator anlegen."""
+        """Coordinator mit dem Intervall der ÖÖLFV-API anlegen."""
         super().__init__(
             hass,
-            LOGGER,
-            config_entry=entry,
-            name=f"{DOMAIN}_export_events",
-            update_interval=EXPORT_EVENTS_SCAN_INTERVAL,
+            entry,
+            client,
+            tracker,
+            "export_events",
+            option_interval(entry, CONF_EXPORT_INTERVAL, DEFAULT_EXPORT_INTERVAL),
         )
-        self.client = client
         self.permitted = True
 
     @property
@@ -209,7 +320,7 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
 
     async def _async_update_data(self) -> list[dict[str, Any]]:
         try:
-            return await self.client.async_get_export_events()
+            events = await self.client.async_get_export_events()
         except FireOpsPermissionError as err:
             self.permitted = False
             self._disable(PERMISSION_EVENT_EXPORT)
@@ -218,8 +329,11 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
                 translation_key="missing_permission",
                 translation_placeholders={"permission": "event:export"},
             ) from err
+        except FireOpsRateLimitError as err:
+            return self._rate_limited(err)
         except FireOpsError as err:
             raise self._api_error(err) from err
+        return self._success(events)
 
 
 # ----------------------------------------------------------------------
@@ -227,65 +341,51 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
 # ----------------------------------------------------------------------
 
 
-@dataclass
-class UnitsMemory:
-    """Was der Fahrzeug-Coordinator über ein Neuladen des Eintrags hinweg weiß.
-
-    Hintergrund: Beide Fahrzeug-Endpunkte erlauben nur 1 Anfrage pro Minute.
-    Home Assistant lädt einen Eintrag z. B. jedes Mal neu, wenn man eine
-    standardmäßig deaktivierte Entität einschaltet. Ein frischer Coordinator
-    würde dann sofort fragen und HTTP 429 bekommen. Mit diesem Gedächtnis
-    übernimmt er stattdessen die letzten Daten und fragt erst wieder, wenn
-    die Minute um ist.
-    """
-
-    last_request: datetime | None = None
-    data: dict[str, dict[str, Any]] | None = None
-
-    def requested_recently(self) -> bool:
-        """Liegt die letzte Fahrzeug-Anfrage weniger als ein Intervall zurück?"""
-        if self.last_request is None:
-            return False
-        return dt_util.utcnow() - self.last_request < UNITS_SCAN_INTERVAL
-
-
-def units_memory(hass: HomeAssistant, entry_id: str) -> UnitsMemory:
-    """Gedächtnis des Fahrzeug-Coordinators dieses Eintrags (bis HA-Neustart)."""
-    store: dict[str, UnitsMemory] = hass.data.setdefault(f"{DOMAIN}_units_memory", {})
-    return store.setdefault(entry_id, UnitsMemory())
-
-
-def forget_units_memory(hass: HomeAssistant, entry_id: str) -> None:
-    """Gedächtnis löschen (Eintrag wurde entfernt)."""
-    hass.data.get(f"{DOMAIN}_units_memory", {}).pop(entry_id, None)
+def units_interval(entry: FireOpsConfigEntry, from_export: bool) -> timedelta:
+    """Fahrzeug-Intervall: das der Quell-API, aber mindestens 1 Minute."""
+    if from_export:
+        source = option_interval(entry, CONF_EXPORT_INTERVAL, DEFAULT_EXPORT_INTERVAL)
+    else:
+        source = option_interval(
+            entry, CONF_OPERATIONS_INTERVAL, DEFAULT_OPERATIONS_INTERVAL
+        )
+    return max(source, timedelta(seconds=UNITS_MIN_INTERVAL))
 
 
 class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
     """Fahrzeuge: bevorzugt aus der ÖÖLFV-API (mit Position), sonst Operations API."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
+        self,
+        hass: HomeAssistant,
+        entry: FireOpsConfigEntry,
+        client: FireOpsClient,
+        tracker: RequestTracker,
     ) -> None:
-        """Coordinator mit festem Intervall (Limit: 1 Request / Minute)."""
+        """Coordinator anlegen (Limit beider Quellen: 1 Request / Minute)."""
         super().__init__(
-            hass,
-            LOGGER,
-            config_entry=entry,
-            name=f"{DOMAIN}_units",
-            update_interval=UNITS_SCAN_INTERVAL,
+            hass, entry, client, tracker, "units", units_interval(entry, True)
         )
-        self.client = client
         self.export_permitted = True
         self.operations_permitted = True
-        self.memory = units_memory(hass, entry.entry_id)
+        # /operations/units hat schon einmal geantwortet (unit:read belegt).
+        self.operations_units_ok = False
+        self.memory = tracker.units
 
     @property
     def permitted(self) -> bool:
         """Mindestens eine Quelle für Fahrzeuge ist erlaubt."""
         return self.export_permitted or self.operations_permitted
 
+    def restore_from_memory(self) -> bool:
+        """Fahrzeugdaten von vor dem Neuladen übernehmen (falls vorhanden)."""
+        if self.memory.data is None:
+            return False
+        self.async_set_updated_data(self.memory.data)
+        self.data_updated = self.memory.data_time
+        return True
+
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
-        self.memory.last_request = dt_util.utcnow()
         units: list[dict[str, Any]] | None = None
         if self.export_permitted:
             try:
@@ -295,17 +395,23 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
                     "Token ohne event:export – Fahrzeuge aus der Operations API"
                 )
                 self.export_permitted = False
+                self._set_base_interval(units_interval(self.config_entry, False))
                 create_permission_issue(
                     self.hass, self.config_entry, PERMISSION_EVENT_EXPORT
                 )
+            except FireOpsRateLimitError as err:
+                return self._rate_limited(err)
             except FireOpsError as err:
                 raise self._api_error(err) from err
 
         if units is None and self.operations_permitted:
             try:
                 units = await self.client.async_get_units()
+                self.operations_units_ok = True
             except FireOpsPermissionError:
                 self.operations_permitted = False
+            except FireOpsRateLimitError as err:
+                return self._rate_limited(err)
             except FireOpsError as err:
                 raise self._api_error(err) from err
 
@@ -322,7 +428,9 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
         for unit in units:
             if key := unit_key(unit):
                 result[key] = unit
+        self._success(result)
         self.memory.data = result
+        self.memory.data_time = self.data_updated
         return result
 
 
@@ -357,17 +465,21 @@ class AbsenceCoordinator(FireOpsCoordinator[AbsenceData]):
     """Fragt `GET /user/absence` ab und setzt/beendet Abwesenheiten."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: FireOpsConfigEntry, client: FireOpsClient
+        self,
+        hass: HomeAssistant,
+        entry: FireOpsConfigEntry,
+        client: FireOpsClient,
+        tracker: RequestTracker,
     ) -> None:
-        """Coordinator anlegen."""
+        """Coordinator mit dem Intervall der User API anlegen."""
         super().__init__(
             hass,
-            LOGGER,
-            config_entry=entry,
-            name=f"{DOMAIN}_absence",
-            update_interval=ABSENCE_SCAN_INTERVAL,
+            entry,
+            client,
+            tracker,
+            "absence",
+            option_interval(entry, CONF_USER_INTERVAL, DEFAULT_USER_INTERVAL),
         )
-        self.client = client
         self.permitted = True
 
     async def _async_update_data(self) -> AbsenceData:
@@ -381,9 +493,11 @@ class AbsenceCoordinator(FireOpsCoordinator[AbsenceData]):
                 translation_key="missing_permission",
                 translation_placeholders={"permission": "absence:manage"},
             ) from err
+        except FireOpsRateLimitError as err:
+            return self._rate_limited(err)
         except FireOpsError as err:
             raise self._api_error(err) from err
-        return AbsenceData.from_api(data)
+        return self._success(AbsenceData.from_api(data))
 
     async def async_set_absence(
         self, ends_at: datetime, starts_at: datetime | None = None

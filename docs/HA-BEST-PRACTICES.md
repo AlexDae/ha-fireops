@@ -25,6 +25,16 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 - **Kein Abfrage-Intervall in Config Flow oder Optionen.** Wer seltener oder
   öfter abfragen will, schaltet das Polling in den Systemoptionen des
   Eintrags ab und ruft `homeassistant.update_entity` per Automation auf.
+  Regelseite `appropriate-polling` (geprüft 18.12.2026): „The interval is a
+  choice you make as the developer … It is not a field in the config flow.“
+  Pylint warnt im Core (`home-assistant-config-flow-polling-field`).
+- **`entity-unavailable`** (geprüft 18.12.2026): Kann die Integration keine
+  Daten holen, werden die Entitäten „nicht verfügbar“. „An entity that keeps
+  showing its last value after the device went offline is lying.“ Eigene
+  `available`-Prüfungen müssen `super().available` einschließen.
+- **`diagnostics`** (geprüft 18.12.2026): `async_get_config_entry_diagnostics`;
+  Token, Passwörter und **Koordinaten** müssen geschwärzt sein
+  (`async_redact_data`), weil die Dateien in öffentlichen Issues landen.
 - **Kein frei wählbarer Eintragsname** im Config Flow (umbenennen geht in der UI).
 - Bekannte Fehler im Config Flow auf Standardschlüssel abbilden
   (`invalid_auth`, `cannot_connect`) **ohne** Log-Eintrag; nur unerwartete
@@ -47,7 +57,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
 | 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
 
-## Regeln der Quality Scale und Stand dieser Integration (Version 0.4.0)
+## Regeln der Quality Scale und Stand dieser Integration (Version 0.5.0)
 
 ✅ erfüllt · ⚠️ teilweise · ❌ offen · ➖ trifft nicht zu
 
@@ -56,7 +66,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | Regel | Bedeutung | Stand |
 |---|---|---|
 | `action-setup` | Aktionen in `async_setup` registrieren | ✅ |
-| `appropriate-polling` | sinnvolles Abfrage-Intervall | ✅ 30 s / 65 s / 5 min passend zu den Rate Limits |
+| `appropriate-polling` | sinnvolles Abfrage-Intervall | ⚠️ Standard = Rate Limit je API (5 s / 5 s / 60 s / 1 s), aber auf Wunsch des Besitzers je API einstellbar (siehe Abweichungen) |
 | `brands` | Branding vorhanden | ✅ `brand/` |
 | `common-modules` | Gemeinsames in eigenen Modulen | ✅ `coordinator.py`, `entity.py` |
 | `config-flow` | Einrichtung über die UI, mit `data_description` | ✅ |
@@ -83,7 +93,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `config-entry-unloading` | Entladen möglich | ✅ |
 | `docs-configuration-parameters` | Optionen dokumentiert | ✅ |
 | `docs-installation-parameters` | Einrichtungsfelder dokumentiert | ✅ |
-| `entity-unavailable` | „nicht verfügbar“ bei Fehlern | ✅ |
+| `entity-unavailable` | „nicht verfügbar“ bei Fehlern | ⚠️ bei Verbindungs-/Server-/Anmeldefehlern sofort; bei HTTP 429 erst nach 5 Minuten (siehe Abweichungen) |
 | `integration-owner` | Codeowner | ✅ `@AlexDae` |
 | `log-when-unavailable` | einmal loggen beim Ausfall, einmal bei Wiederkehr | ✅ macht der `DataUpdateCoordinator` |
 | `parallel-updates` | `PARALLEL_UPDATES` je Plattform | ✅ |
@@ -95,7 +105,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | Regel | Bedeutung | Stand |
 |---|---|---|
 | `devices` | Geräte anlegen | ✅ |
-| `diagnostics` | Diagnosedaten herunterladbar (mit Schwärzung) | ❌ |
+| `diagnostics` | Diagnosedaten herunterladbar (mit Schwärzung) | ✅ seit 0.5.0: Token geschwärzt, gar keine Einsatzinhalte (nur Zahlen, Zeitpunkte, Statistik) |
 | `discovery`, `discovery-update-info` | automatische Erkennung | ➖ Cloud-Dienst |
 | `docs-data-update` | Aktualisierung beschrieben | ✅ Intervall-Tabelle |
 | `docs-examples` | Automations-Beispiele | ✅ |
@@ -105,9 +115,9 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `docs-troubleshooting` | Fehlersuche | ✅ Tabelle + Logging |
 | `docs-use-cases` | Anwendungsfälle | ⚠️ nur indirekt |
 | `dynamic-devices` | Geräte nach der Einrichtung ergänzen | ✅ neue Einheiten |
-| `entity-category` | passende `EntityCategory` | ✅ Kennungen, Fahrzeugtyp, Einsatzstelle unter Diagnose |
+| `entity-category` | passende `EntityCategory` | ✅ Kennungen, Fahrzeugtyp, Einsatzstelle, ganzes Gerät „FireOPS“ unter Diagnose |
 | `entity-device-class` | Device Classes nutzen | ✅ Zeitstempel, Belegung |
-| `entity-disabled-by-default` | selten genutzte Entitäten standardmäßig aus | ✅ z. B. Priorität, Maßnahmen, Sirenenprogramm, letzte Statusänderung |
+| `entity-disabled-by-default` | selten genutzte Entitäten standardmäßig aus | ✅ z. B. Priorität, Maßnahmen, Sirenenprogramm, letzte Statusänderung; am Gerät „FireOPS“ alles, was sich bei jeder Abfrage ändert (Anfragen, Antwortzeit, letzte Anfrage …) |
 | `entity-translations` | übersetzte Namen | ✅ |
 | `exception-translations` | übersetzte Fehlermeldungen | ✅ auch `UpdateFailed`/`ConfigEntryAuthFailed` |
 | `icon-translations` | Symbole über `icons.json` | ✅ |
@@ -127,16 +137,17 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 
 | Regel | Stand |
 |---|---|
-| Kein Abfrage-Intervall in den Optionen | ❌ Option „Abfrage-Intervall“ vorhanden (seit 0.1.0) |
+| Kein Abfrage-Intervall in den Optionen | ❌ bewusst: drei Optionen (Operations, ÖÖLFV, User API), ausdrücklicher Wunsch des Besitzers (0.5.0). Begrenzung: Minimum = Rate Limit, Maximum 600 s, Werte darunter werden angehoben; der Client hält zusätzlich je Endpunkt den Mindestabstand ein. Standard = schnellstmöglich |
+| `entity-unavailable` bei HTTP 429 | ⚠️ bewusst: Bei einem Rate Limit ist der Dienst nicht „offline“ – er bittet nur um eine Pause. Die Entitäten zeigen dann die letzten Werte weiter, **höchstens 5 Minuten** (bzw. 3 Intervalle) alt, und der Sensor „Datenstand …“ am Gerät „FireOPS“ zeigt ehrlich, wie alt sie sind. Danach „nicht verfügbar“. Wunsch des Besitzers (0.5.0) |
 | API-Code in eigener PyPI-Bibliothek | ➖ bewusst nicht – private Integration, keine Veröffentlichung geplant |
 
 ## Offene Punkte – Vorschlag zur Reihenfolge
 
-1. **Diagnose** (`diagnostics.py`, Token und persönliche Daten geschwärzt).
-2. **Verschwundene Fahrzeuge** nach längerer Zeit automatisch entfernen.
-3. **Option „Abfrage-Intervall“ entfernen** (Core-Regel). Ändert das
-   Verhalten für Benutzer, daher nur nach Rücksprache.
-4. **mypy** in die CI.
-5. `docs-use-cases`: Anwendungsfälle im README beschreiben.
+1. **Verschwundene Fahrzeuge** nach längerer Zeit automatisch entfernen.
+2. **mypy** in die CI.
+3. `docs-use-cases`: Anwendungsfälle im README beschreiben.
+
+Erledigt in 0.5.0: Diagnose. Entschieden in 0.5.0: Die Intervall-Optionen
+bleiben (jetzt je API) – Wunsch des Besitzers, als Abweichung dokumentiert.
 
 Der maschinenlesbare Stand je Regel steht in `docs/quality_scale.yaml`.

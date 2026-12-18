@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
-from homeassistant.const import CONF_API_TOKEN, CONF_SCAN_INTERVAL
+from homeassistant.const import CONF_API_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 import pytest
@@ -164,25 +164,85 @@ async def test_replace_token(
     assert mock_entry.state is ConfigEntryState.LOADED
 
 
+INTERVALS = ("operations_interval", "export_interval", "user_interval")
+
+
 async def test_options_with_absence(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Intervall und Dauer ändern; Speichern lädt den Eintrag neu."""
+    """Intervalle je API und Dauer ändern; Speichern lädt den Eintrag neu."""
     mock_entry.add_to_hass(hass)
     mock_api(aioclient_mock)
     await hass.config_entries.async_setup(mock_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(mock_entry.entry_id)
-    assert set(result["data_schema"].schema) == {CONF_SCAN_INTERVAL, "absence_duration"}
+    assert set(result["data_schema"].schema) == {*INTERVALS, "absence_duration"}
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 60, "absence_duration": 12}
+        result["flow_id"],
+        {
+            "operations_interval": 60,
+            "export_interval": 90,
+            "user_interval": 10,
+            "absence_duration": 12,
+        },
     )
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert mock_entry.options == {CONF_SCAN_INTERVAL: 60, "absence_duration": 12}
-    assert mock_entry.runtime_data.operations.update_interval.total_seconds() == 60
+    assert mock_entry.options == {
+        "operations_interval": 60,
+        "export_interval": 90,
+        "user_interval": 10,
+        "absence_duration": 12,
+    }
+    data = mock_entry.runtime_data
+    assert data.operations.update_interval.total_seconds() == 60
+    assert data.export_events.update_interval.total_seconds() == 90
+    assert data.units.base_interval.total_seconds() == 90
+    assert data.absence.update_interval.total_seconds() == 10
+
+
+async def test_default_intervals_are_api_limits(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Ohne Optionen: so schnell, wie die Rate Limits es erlauben."""
+    mock_entry.add_to_hass(hass)
+    mock_api(aioclient_mock)
+    await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = mock_entry.runtime_data
+    assert data.operations.update_interval.total_seconds() == 5
+    assert data.export_events.update_interval.total_seconds() == 5
+    assert data.units.update_interval.total_seconds() == 60
+    assert data.absence.update_interval.total_seconds() == 1
+
+
+async def test_options_below_limit_are_raised(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Werte unter dem Limit (z. B. per Aktion gesetzt) werden angehoben."""
+    mock_entry.add_to_hass(hass)
+    mock_api(aioclient_mock)
+    await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await hass.config_entries.options.async_init(mock_entry.entry_id)
+    handler = hass.config_entries.options._progress[result["flow_id"]]
+    result = await handler.async_step_init(
+        {
+            "operations_interval": 1,
+            "export_interval": 1,
+            "user_interval": 0,
+            "absence_duration": 24,
+        }
+    )
+    assert result["data"]["operations_interval"] == 5
+    assert result["data"]["export_interval"] == 5
+    assert result["data"]["user_interval"] == 1
 
 
 async def test_options_without_absence_permission(
@@ -197,9 +257,10 @@ async def test_options_without_absence_permission(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(mock_entry.entry_id)
-    assert set(result["data_schema"].schema) == {CONF_SCAN_INTERVAL}
+    assert set(result["data_schema"].schema) == set(INTERVALS)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SCAN_INTERVAL: 45}
+        result["flow_id"],
+        {"operations_interval": 45, "export_interval": 45, "user_interval": 45},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
@@ -225,6 +286,28 @@ async def test_migration_from_two_tokens(
     # Abwesenheit läuft jetzt mit dem einen Token.
     headers = calls(aioclient_mock, ABSENCE_URL)[0][3]
     assert headers["Authorization"] == f"Bearer {TOKEN}"
+
+
+async def test_migration_of_scan_interval(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """0.4.x: `scan_interval` wird zum Intervall der Operations API."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_API_TOKEN: TOKEN},
+        options={"scan_interval": 30, "absence_duration": 8},
+        unique_id="old",
+        version=2,
+        minor_version=1,
+    )
+    entry.add_to_hass(hass)
+    mock_api(aioclient_mock)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert (entry.version, entry.minor_version) == (2, 2)
+    assert entry.options == {"operations_interval": 30, "absence_duration": 8}
+    assert entry.runtime_data.operations.update_interval.total_seconds() == 30
 
 
 async def test_no_update_listener(

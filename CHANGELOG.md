@@ -3,6 +3,21 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.5.0] – 2026-12-18
+
+### Neu
+
+- **Abfrage-Intervall je API** in den Optionen: Operations API, ÖÖLFV-API, User API. Standard jeweils so schnell, wie die Rate Limits erlauben (5 s / 5 s / 1 s); kürzere Werte sind nicht möglich. Fahrzeuge folgen ihrer Quell-API, höchstens 1× pro Minute
+- **Gerät „FireOPS“** (Diagnose): Datenstand der Einsätze, ÖÖLFV-Einsätze, Fahrzeuge und Abwesenheit als Zeitstempel; je API Status, Fehler, Rate-Limit-Treffer, letzter Fehler, dazu (standardmäßig deaktiviert) Anfragen, Antwortzeit, letzte Anfrage, verbleibende Anfragen, aktuelles Intervall; Binärsensoren für die Berechtigungen des Tokens
+- **Diagnose-Download** ohne Token und ohne Einsatzinhalte
+
+### Geändert
+
+- **HTTP 429 („Too many requests“)**: Die Entitäten behalten ihre letzten Werte (höchstens 5 Minuten alt), statt „nicht verfügbar“ zu werden; die nächste Abfrage folgt nach `Retry-After`
+- Die Integration hält je Endpunkt selbst den Mindestabstand laut Rate Limit ein, auch über ein Neuladen hinweg
+- Die Option „Abfrage-Intervall“ (Einsätze) heißt jetzt „Abfrage-Intervall Operations API“; ein eingestellter Wert wird übernommen. Ohne eigene Einstellung gilt neu 5 s statt 30 s
+- Fahrzeuge: 60 s statt 65 s; Abwesenheit: 1 s statt 5 min (beides einstellbar über die Quell-API)
+
 ## [0.4.1] – 2026-12-18
 
 ### Behoben

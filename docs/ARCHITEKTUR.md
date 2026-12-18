@@ -10,17 +10,21 @@ FireOPS                                   Home Assistant
 ───────                                   ─────────────────────────────────────────────
                          ein Token
 /operations/active ┐                      ┌► Aktueller Einsatz ┐
-/operations/last   ┘──► OperationsCoordinator (30 s, Auslöser)  ├─ OperationView
-/ooelfv/export/events ► ExportEventsCoordinator (30 s, langsam) ┤  (Zusammenführung
+/operations/last   ┘──► OperationsCoordinator (5 s, Auslöser)   ├─ OperationView
+/ooelfv/export/events ► ExportEventsCoordinator (5 s, langsam)  ┤  (Zusammenführung
                                           └► Letzter Einsatz   ┘   über num_1/eid)
 /ooelfv/export/units  ┐
-/operations/units     ┘► UnitsCoordinator (65 s) ─► ein Gerät je Fahrzeug
-/user/absence ◄──────► AbsenceCoordinator (5 min) ─► Abwesenheit (Schalter, Datum, Aktionen)
+/operations/units     ┘► UnitsCoordinator (≥ 60 s) ─► ein Gerät je Fahrzeug
+/user/absence ◄──────► AbsenceCoordinator (1 s) ─► Abwesenheit (Schalter, Datum, Aktionen)
+
+        alle Anfragen ──► RequestTracker (Abstände, Statistik) ─► Gerät „FireOPS“
 ```
 
 Alle Abfragen nutzen **einen** `FireOpsClient` mit **einem** Token. Jeder
 Coordinator macht pro Intervall genau eine Abfrage (Operations: zwei
-Endpunkte), egal wie viele Entitäten an ihm hängen.
+Endpunkte), egal wie viele Entitäten an ihm hängen. Die Intervalle (in
+Klammern die Standardwerte) sind je API einstellbar: Operations, ÖÖLFV,
+User. Fahrzeuge folgen ihrer Quell-API, mindestens 60 s.
 
 ## Dateien
 
@@ -30,12 +34,14 @@ Endpunkte), egal wie viele Entitäten an ihm hängen.
 | `const.py` | Konstanten: URLs, Endpunkte, Permissions, Intervalle, Zeitüberschreitungen |
 | `api.py` | HTTP-Client, übersetzt HTTP-Fehler in eigene Ausnahmen; ÖÖLFV mit 60 s Zeitüberschreitung |
 | `models.py` | Reine Logik ohne HA-Abhängigkeiten: welcher Einsatz aktuell/letzter ist, Zuordnung zur ÖÖLFV, alle Werte (`OperationView`), Fahrzeughilfen |
-| `coordinator.py` | Die vier Coordinators, Berechtigungen, Reparatur-Hinweise, Fehlerübersetzung, Schreiben der Abwesenheit |
-| `__init__.py` | Start, Migration (v1→v2), Aufräumen alter Entitäten/Geräte, Löschen verschwundener Fahrzeuge |
+| `coordinator.py` | Die vier Coordinators (gemeinsame Basis: Intervall, Rate-Limit-Aufschub, Datenstand), Berechtigungen, Reparatur-Hinweise, Fehlerübersetzung, Schreiben der Abwesenheit |
+| `tracking.py` | `RequestTracker` je Eintrag in `hass.data`: Mindestabstand je Endpunkt, Statistik je API, letzte Fahrzeugdaten – übersteht ein Neuladen |
+| `diagnostics.py` | Diagnose-Download ohne Token und ohne Einsatzinhalte |
+| `__init__.py` | Start, Migration (v1→v2, 2.1→2.2), Aufräumen alter Entitäten/Geräte, Löschen verschwundener Fahrzeuge |
 | `config_flow.py` | Einrichtung (ein Token), Reauth, Neu konfigurieren, Optionen (`OptionsFlowWithReload`) |
 | `entity.py` | Basisklassen je Geräteart, Hören auf mehrere Coordinators, dynamische Fahrzeug-Entitäten |
 | `sensor.py` | Alle Sensoren über Entity Descriptions (ein Eintrag = ein Sensor) |
-| `binary_sensor.py` | Aktueller Einsatz, Übung, Offen, Florianstation |
+| `binary_sensor.py` | Aktueller Einsatz, Übung, Offen, Florianstation, Berechtigungen (Gerät „FireOPS“) |
 | `geo_location.py` | Einsatzort auf der Karte (Zustand = Entfernung in km) |
 | `device_tracker.py` | Fahrzeugposition |
 | `switch.py`, `datetime.py`, `services.py` | Abwesenheit |
@@ -79,10 +85,44 @@ neuesten offenen Einsatz, in dem das Fahrzeug vorkommt.
 
 **Neuladen innerhalb einer Minute:** Home Assistant lädt einen Eintrag u. a.
 jedes Mal neu, wenn man eine deaktivierte Entität einschaltet. Weil die
-Fahrzeug-Endpunkte nur 1 Anfrage pro Minute erlauben, merkt sich
-`UnitsMemory` (in `hass.data`, bis zum HA-Neustart) Zeitpunkt und Daten der
-letzten Fahrzeug-Anfrage. Ein neuer Coordinator übernimmt dann die alten
-Daten und fragt erst nach Ablauf des Intervalls.
+Fahrzeug-Endpunkte nur 1 Anfrage pro Minute erlauben, merkt sich der
+`RequestTracker` (in `hass.data`, bis zum HA-Neustart) die letzten
+Fahrzeugdaten (`UnitsMemory`) und den Zeitpunkt jeder Anfrage. Ein neuer
+Coordinator übernimmt die alten Daten; seine erste Abfrage blockt der Client
+lokal (Mindestabstand), und der Coordinator plant sie für den Zeitpunkt, ab
+dem sie erlaubt ist.
+
+## Mindestabstände, Rate Limits und Gerät „FireOPS“
+
+Der `RequestTracker` (`tracking.py`) gehört zum Eintrag, nicht zum Client,
+und liegt in `hass.data` – er überlebt also ein Neuladen.
+
+1. **Mindestabstand je Endpunkt** (`ENDPOINT_MIN_SPACING`, aus den Rate
+   Limits): Vor jeder Anfrage prüft der Client, wann derselbe Endpunkt zuletzt
+   gefragt wurde. Bis 10 s Rest wartet er, sonst wirft er
+   `FireOpsRateLimitError(local=True)` – ohne Server-Anfrage, ohne Eintrag in
+   der Statistik.
+2. **HTTP 429 vom Server oder lokale Sperre:** `FireOpsCoordinator._rate_limited`
+   liefert die bisherigen Daten zurück (Entitäten bleiben verfügbar) und
+   setzt `update_interval` vorübergehend auf `Retry-After` (ohne Angabe:
+   Intervall, mind. 60 s). Die nächste erfolgreiche Abfrage stellt das
+   Grund-Intervall wieder her. Sind die Daten älter als `STALE_DATA_LIMIT`
+   (5 min, bzw. 3 Intervalle), wird normal `UpdateFailed` geworfen → „nicht
+   verfügbar“. Ohne Daten (z. B. erste Abfrage) ebenso.
+   Operations: Trifft das Limit nur `/operations/last`, werden die frischen
+   aktiven Einsätze mit der vorigen Liste der letzten Einsätze kombiniert.
+3. **Statistik je API** (`ApiStats`): Der Client meldet jede Anfrage
+   (Start, Antwortzeit, `X-RateLimit-*`-Header, Erfolg/Fehlerart). Zuordnung
+   über den Pfad-Anfang (`/operations/`, `/ooelfv/`, `/user/`).
+4. **Benachrichtigung:** Jeder Coordinator ruft nach jeder Abfrage
+   `tracker.async_notify()` (`_async_refresh_finished`). Darauf hören die
+   Entitäten am Gerät „FireOPS“ (`FireOpsServiceEntity`) – auch nach
+   wiederholten Fehlern, die der `DataUpdateCoordinator` seinen Zuhörern
+   nicht erneut meldet.
+
+„Datenstand …“ ist `coordinator.data_updated`: der Zeitpunkt der letzten
+**echten** neuen Daten, nicht der letzten Abfrage. Bei einem Rate-Limit-
+Aufschub bleibt er stehen und zeigt so, wie alt die angezeigten Werte sind.
 
 Geräte entstehen dynamisch (`async_track_units`), sobald ein Fahrzeug
 auftaucht. Verschwundene Fahrzeuge bleiben „nicht verfügbar“ und dürfen
@@ -114,7 +154,7 @@ und neu geprüft.
 | 403 gesperrt | `FireOpsAccountBlockedError` | vorübergehend |
 | 422 Einsätze/Fahrzeuge | `FireOpsNoFiredepartmentError` | vorübergehend |
 | 422 Abwesenheit setzen | `FireOpsUnprocessableError` | Meldung der API anzeigen |
-| 429 | `FireOpsRateLimitError` | ≤ 10 s: einmal warten und neu (nur GET); sonst nächste Abfrage erst nach `Retry-After` |
+| 429 | `FireOpsRateLimitError` | ≤ 10 s: einmal warten und neu (nur GET); sonst letzte Daten behalten (max. 5 min) und nächste Abfrage erst nach `Retry-After` |
 | sonst / Timeout | `FireOpsConnectionError` | vorübergehend |
 
 Alle Meldungen sind übersetzt (`exceptions` in `strings.json`).
@@ -143,12 +183,22 @@ Nachweis: `tests/test_no_endless_retry.py`.
 
 - **Migration v1 → v2** (`async_migrate_entry`): zweiter Token aus 0.2/0.3
   wird verworfen.
+- **Migration 2.1 → 2.2** (0.5.0): Option `scan_interval` wird zu
+  `operations_interval`. Ohne eigene Einstellung gelten die neuen Standards
+  (schnellstmöglich).
 - **Aufräumen** (`_async_remove_legacy`): Entitäten und Geräte früherer
   Versionen („FireOPS“, „Aktiver Einsatz“, Plätze 1/2, Binärsensor und
   Button der Abwesenheit) werden entfernt.
 
 ## Bewusste Entscheidungen
 
+- **Intervall je API einstellbar** (0.5.0), obwohl HA davon abrät: Wunsch
+  des Besitzers. Begrenzt durch Minimum = Rate Limit und durch den
+  Mindestabstand im Client.
+- **Bei 429 letzte Werte zeigen** (0.5.0), höchstens 5 Minuten: Ein Rate
+  Limit ist kein Ausfall. Der Datenstand-Sensor macht das Alter sichtbar.
+- **Gerät „FireOPS“ immer verfügbar:** Es beschreibt den Zustand der
+  Abfragen und muss gerade dann lesbar sein, wenn sie scheitern.
 - **Kein Update-Listener.** Seit HA 2026.12 ist ein eigener Listener zusammen
   mit `async_update_reload_and_abort` im Config Flow verboten. Optionen laden
   über `OptionsFlowWithReload` neu.

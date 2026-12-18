@@ -24,6 +24,7 @@ from custom_components.fireops.api import (
     _parse_retry_after,
 )
 from custom_components.fireops.coordinator import translate_api_error
+from custom_components.fireops.tracking import RequestTracker
 
 from .conftest import (
     ABSENCE_URL,
@@ -181,3 +182,73 @@ async def test_write_errors(
         await mock_entry.runtime_data.absence.async_end_absence()
     assert err.value.translation_key == key
     assert len(calls(aioclient_mock, ABSENCE_URL, "DELETE")) == 1
+
+
+async def test_tracker_spacing_short_wait_and_local_limit(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, no_sleep
+) -> None:
+    """Mit Tracker: kurz warten (≤ 10 s), länger -> lokales Rate Limit ohne Anfrage."""
+    tracker = RequestTracker()
+    api = FireOpsClient(async_get_clientsession(hass), TOKEN, tracker=tracker)
+    mock_api(aioclient_mock)
+
+    await api.async_get_active_operations()
+    await api.async_get_active_operations()
+    # Zweite Anfrage an /operations/active: ~5 s gewartet, dann gefragt.
+    assert no_sleep.await_count == 1
+    assert 4 < no_sleep.await_args.args[0] <= 5
+    assert len(calls(aioclient_mock, ACTIVE_URL)) == 2
+
+    await api.async_get_export_units()
+    with pytest.raises(FireOpsRateLimitError) as err:
+        await api.async_get_export_units()
+    assert err.value.local
+    assert 55 <= err.value.retry_after <= 60
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
+    assert tracker.stats["export"].requests == 1
+    assert tracker.stats["export"].rate_limit_hits == 0
+    assert tracker.stats["operations"].requests == 2
+
+
+async def test_tracker_counts_errors(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, no_sleep
+) -> None:
+    """Fehler werden je API gezählt, ohne Token in der Meldung."""
+    tracker = RequestTracker()
+    api = FireOpsClient(async_get_clientsession(hass), TOKEN, tracker=tracker)
+    aioclient_mock.get(ABSENCE_URL, status=429, json={"message": "Too Many Attempts."})
+    with pytest.raises(FireOpsRateLimitError):
+        await api.async_get_absence()
+    stats = tracker.stats["user"]
+    assert (stats.requests, stats.errors, stats.rate_limit_hits) == (1, 1, 1)
+    assert stats.status == "rate_limited"
+    assert stats.last_error == "Too Many Attempts."
+    assert TOKEN not in str(stats.as_dict())
+
+
+def test_tracker_edge_cases() -> None:
+    """Unbekannte Pfade, kaputte Header, doppeltes Abmelden."""
+    tracker = RequestTracker()
+    assert tracker.wait_time("/unknown") == 0
+    tracker.request_started("/unknown")
+    tracker.response_received("/unknown", 0.1, {})
+    tracker.request_succeeded("/unknown")
+    tracker.request_failed("/unknown", "error", "x")
+    assert all(stats.requests == 0 for stats in tracker.stats.values())
+
+    tracker.response_received(
+        "/user/absence",
+        0.25,
+        {"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "x"},
+    )
+    assert tracker.stats["user"].response_time_ms == 250
+    assert tracker.stats["user"].rate_limit_limit == 100
+    assert tracker.stats["user"].rate_limit_remaining is None
+
+    seen: list[int] = []
+    remove = tracker.async_add_listener(lambda: seen.append(1))
+    tracker.async_notify()
+    remove()
+    remove()
+    tracker.async_notify()
+    assert seen == [1]
