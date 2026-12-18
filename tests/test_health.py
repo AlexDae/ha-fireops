@@ -199,7 +199,7 @@ async def test_disabled_health_sensors(
     assert state(hass, "sensor.fireops_operations_api_anfragen") == "2"
     assert state(hass, "sensor.fireops_operations_api_antwortzeit") != STATE_UNKNOWN
     assert state(hass, "sensor.fireops_operations_api_abfrage_intervall") == "6.0"
-    assert state(hass, "sensor.fireops_user_api_abfrage_intervall") == "2.0"
+    assert state(hass, "sensor.fireops_user_api_abfrage_intervall") == "10.0"
     assert state(hass, "sensor.fireops_fahrzeuge_abfrage_intervall") == "62.0"
     assert state(hass, "sensor.fireops_operations_api_letzte_anfrage") != (
         STATE_UNKNOWN
@@ -292,7 +292,7 @@ async def test_absence_keeps_data_on_rate_limit(
     await setup_entry(hass, mock_entry)
     aioclient_mock.clear_requests()
     mock_api(aioclient_mock, statuses={ABSENCE_URL: TOO_MANY})
-    await tick(hass, freezer, 2)
+    await tick(hass, freezer, 11)
     assert len(calls(aioclient_mock, ABSENCE_URL)) == 1
     assert state(hass, "switch.abwesenheit") == STATE_OFF
     assert state(hass, "sensor.fireops_user_api_rate_limit_treffer") == "1"

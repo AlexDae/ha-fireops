@@ -57,7 +57,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
 | 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
 
-## Regeln der Quality Scale und Stand dieser Integration (Version 0.5.1)
+## Regeln der Quality Scale und Stand dieser Integration (Version 0.6.0)
 
 ✅ erfüllt · ⚠️ teilweise · ❌ offen · ➖ trifft nicht zu
 
@@ -65,8 +65,8 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 
 | Regel | Bedeutung | Stand |
 |---|---|---|
-| `action-setup` | Aktionen in `async_setup` registrieren | ✅ |
-| `appropriate-polling` | sinnvolles Abfrage-Intervall | ⚠️ Standard = Rate Limit + ~10 % Reserve (6 s / 6 s / 62 s / 2 s), auf Wunsch des Besitzers je Bereich einstellbar (siehe Abweichungen) |
+| `action-setup` | Aktionen in `async_setup` registrieren | ✅ inkl. Einsatzanlage als Admin-Aktionen (`async_register_admin_service`, Rückgabe `SupportsResponse.OPTIONAL`) |
+| `appropriate-polling` | sinnvolles Abfrage-Intervall | ⚠️ Standard = Rate Limit + ~10 % Reserve (6 s / 6 s / 62 s; Abwesenheit 10 s, Minimum 2 s), auf Wunsch des Besitzers je Bereich einstellbar (siehe Abweichungen) |
 | `brands` | Branding vorhanden | ✅ `brand/` |
 | `common-modules` | Gemeinsames in eigenen Modulen | ✅ `coordinator.py`, `entity.py` |
 | `config-flow` | Einrichtung über die UI, mit `data_description` | ✅ |
@@ -117,7 +117,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | `dynamic-devices` | Geräte nach der Einrichtung ergänzen | ✅ neue Einheiten |
 | `entity-category` | passende `EntityCategory` | ✅ Kennungen, Fahrzeugtyp, Einsatzstelle, ganzes Gerät „FireOPS“ unter Diagnose |
 | `entity-device-class` | Device Classes nutzen | ✅ Zeitstempel, Belegung |
-| `entity-disabled-by-default` | selten genutzte Entitäten standardmäßig aus | ✅ z. B. Priorität, Maßnahmen, Sirenenprogramm, letzte Statusänderung; am Gerät „FireOPS“ alles, was sich bei jeder Abfrage ändert (Anfragen, Antwortzeit, letzte Anfrage …) |
+| `entity-disabled-by-default` | selten genutzte Entitäten standardmäßig aus | ⚠️ seit 0.6.0 alle Einsatz- und Fahrzeugwerte aktiv (Wunsch des Besitzers, siehe Abweichungen); aus bleiben SYBOS-ID und am Gerät „FireOPS“ alles, was sich bei jeder Abfrage ändert |
 | `entity-translations` | übersetzte Namen | ✅ |
 | `exception-translations` | übersetzte Fehlermeldungen | ✅ auch `UpdateFailed`/`ConfigEntryAuthFailed` |
 | `icon-translations` | Symbole über `icons.json` | ✅ |
@@ -139,6 +139,8 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 |---|---|
 | Kein Abfrage-Intervall in den Optionen | ❌ bewusst: vier Optionen (Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit), ausdrücklicher Wunsch des Besitzers (0.5.0/0.5.1). Begrenzung: Minimum = Rate Limit, Maximum 600 s, Werte darunter werden angehoben; der Client hält zusätzlich je Endpunkt den Mindestabstand ein. Standard = Rate Limit + Reserve |
 | `entity-unavailable` bei HTTP 429 | ⚠️ bewusst: Bei einem Rate Limit ist der Dienst nicht „offline“ – er bittet nur um eine Pause. Die Entitäten zeigen dann die letzten Werte weiter, **höchstens 5 Minuten** (bzw. 3 Intervalle) alt, und der Sensor „Datenstand …“ am Gerät „FireOPS“ zeigt ehrlich, wie alt sie sind. Danach „nicht verfügbar“. Wunsch des Besitzers (0.5.0) |
+| `entity-disabled-by-default` | ⚠️ bewusst: Alle Einsatz- und Fahrzeugwerte sind standardmäßig aktiv (Wunsch des Besitzers, 0.6.0). Früher von der Integration deaktivierte werden beim Update eingeschaltet; vom Benutzer deaktivierte bleiben aus |
+| Einsatzanlage ohne Entität | ➖ bewusst nur Aktionen: Buttons/Schalter wären über Sprachassistenten, Dashboards und Bereichs-Aktionen auslösbar. Aktionen sind Admin-only, haben keine Standardwerte für Pflichtfelder, einen Trockenlauf und werden nie automatisch wiederholt (außer nach 429). Regeln geprüft am 18.12.2026: `dev_101_services` (Aktionen in `async_setup`, `async_register_admin_service` für sicherheitsrelevante Aktionen, `SupportsResponse`, `ServiceValidationError` vs. `HomeAssistantError`), `action-exceptions` (nicht vor dem Werfen loggen) |
 | API-Code in eigener PyPI-Bibliothek | ➖ bewusst nicht – private Integration, keine Veröffentlichung geplant |
 
 ## Offene Punkte – Vorschlag zur Reihenfolge

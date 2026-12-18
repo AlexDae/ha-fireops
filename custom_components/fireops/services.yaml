@@ -21,3 +21,159 @@ end_absence:
       selector:
         config_entry:
           integration: fireops
+
+create_operation:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: fireops
+    tycod:
+      required: true
+      selector:
+        select:
+          options:
+            - label: "Brandmeldealarm (B0-BMA)"
+              value: "B0-BMA"
+            - label: "Probe- und Übungsalarm (PROBE)"
+              value: "PROBE"
+            - label: "Selbstständiger Einsatz (SELBST)"
+              value: "SELBST"
+    sub_tycod:
+      required: true
+      selector:
+        select:
+          options:
+            - label: "Brandmeldealarm (BMA1-BR)"
+              value: "BMA1-BR"
+            - label: "Brandmeldealarm im Feuerwehrhaus (BMAFW-BR)"
+              value: "BMAFW-BR"
+            - label: "Brandmeldeanlagentest (BMATEST-PROBE)"
+              value: "BMATEST-PROBE"
+            - label: "Probealarm Schulung (SCHULUNG-PROBE)"
+              value: "SCHULUNG-PROBE"
+            - label: "Technische Probe (TECHNISCH-PROBE)"
+              value: "TECHNISCH-PROBE"
+            - label: "Übungsalarm Brandeinsatz (ÜBUNGBR-PROBE)"
+              value: "ÜBUNGBR-PROBE"
+            - label: "Übungsalarm technischer Einsatz (ÜBUNGTE-PROBE)"
+              value: "ÜBUNGTE-PROBE"
+            - label: "Brandmeldetaste gedrückt (BMT-SELBST)"
+              value: "BMT-SELBST"
+            - label: "Sirenenprogramm FEUER (SIRFEUER-SELBST)"
+              value: "SIRFEUER-SELBST"
+    publish:
+      required: true
+      selector:
+        boolean:
+    full_chain:
+      required: true
+      selector:
+        boolean:
+    send_notification:
+      required: true
+      selector:
+        boolean:
+    alarm_level:
+      required: false
+      example: 0
+      selector:
+        number:
+          min: 0
+          max: 3
+          mode: box
+    alarm_text:
+      required: false
+      example: Übungsalarm Brandeinsatz
+      selector:
+        text:
+    talk_group:
+      required: false
+      example: FW-GM-HAUPT
+      selector:
+        text:
+    notification:
+      collapsed: true
+      fields:
+        notify_by_type:
+          required: false
+          selector:
+            boolean:
+        notification_groups:
+          required: false
+          example: kommando
+          selector:
+            text:
+              multiple: true
+    location:
+      collapsed: true
+      fields:
+        address_street:
+          required: false
+          selector:
+            text:
+        address_street_number:
+          required: false
+          selector:
+            text:
+        address_postal_code:
+          required: false
+          selector:
+            text:
+        address_postal_name:
+          required: false
+          selector:
+            text:
+        latitude:
+          required: false
+          selector:
+            number:
+              min: -90
+              max: 90
+              step: any
+              mode: box
+        longitude:
+          required: false
+          selector:
+            number:
+              min: -180
+              max: 180
+              step: any
+              mode: box
+    caller:
+      collapsed: true
+      fields:
+        caller_name:
+          required: false
+          selector:
+            text:
+        caller_number:
+          required: false
+          selector:
+            text:
+    simulate:
+      required: false
+      default: false
+      selector:
+        boolean:
+
+close_operation:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: fireops
+    id:
+      required: false
+      example: 4271
+      selector:
+        number:
+          min: 1
+          max: 2147483647
+          mode: box
+    free_time:
+      required: false
+      selector:
+        datetime:

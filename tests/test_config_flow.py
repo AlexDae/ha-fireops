@@ -26,11 +26,11 @@ async def _start(hass: HomeAssistant) -> dict:
 async def test_user_flow(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    """Ein Feld, genau eine Prüf-Anfrage (aktive Einsätze), Bearer-Token."""
+    """Token + Häkchen (aus), genau eine Prüf-Anfrage (aktive Einsätze)."""
     mock_api(aioclient_mock)
     result = await _start(hass)
     assert result["step_id"] == "user"
-    assert list(result["data_schema"].schema) == [CONF_API_TOKEN]
+    assert list(result["data_schema"].schema) == [CONF_API_TOKEN, "allow_create"]
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_API_TOKEN: f"  {TOKEN}  "}
@@ -38,6 +38,7 @@ async def test_user_flow(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "FireOPS (unofficial)"
     assert result["data"] == {CONF_API_TOKEN: TOKEN}
+    assert result["options"] == {"allow_create": False}
     assert result["result"].unique_id == _token_unique_id(TOKEN)
     assert result["result"].version == 2
     first = aioclient_mock.mock_calls[0]
@@ -184,7 +185,11 @@ async def test_options_with_absence(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(mock_entry.entry_id)
-    assert set(result["data_schema"].schema) == {*INTERVALS, "absence_duration"}
+    assert set(result["data_schema"].schema) == {
+        *INTERVALS,
+        "absence_duration",
+        "allow_create",
+    }
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
@@ -202,6 +207,7 @@ async def test_options_with_absence(
         "units_interval": 120,
         "user_interval": 10,
         "absence_duration": 12,
+        "allow_create": False,
     }
     data = mock_entry.runtime_data
     assert data.operations.update_interval.total_seconds() == 60
@@ -224,7 +230,7 @@ async def test_default_intervals_are_api_limits(
     assert data.operations.update_interval.total_seconds() == 6
     assert data.export_events.update_interval.total_seconds() == 6
     assert data.units.update_interval.total_seconds() == 62
-    assert data.absence.update_interval.total_seconds() == 2
+    assert data.absence.update_interval.total_seconds() == 10
 
 
 async def test_options_below_limit_are_raised(
@@ -288,7 +294,7 @@ async def test_options_without_absence_permission(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     result = await hass.config_entries.options.async_init(mock_entry.entry_id)
-    assert set(result["data_schema"].schema) == set(INTERVALS)
+    assert set(result["data_schema"].schema) == {*INTERVALS, "allow_create"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {

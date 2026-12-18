@@ -15,12 +15,13 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_API_TOKEN
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_CREATE_TOKEN
 from .coordinator import FireOpsCoordinator
 
 if TYPE_CHECKING:
     from . import FireOpsConfigEntry
 
-TO_REDACT = {CONF_API_TOKEN}
+TO_REDACT = {CONF_API_TOKEN, CONF_CREATE_TOKEN}
 
 
 def _coordinator(coordinator: FireOpsCoordinator[Any] | None) -> dict[str, Any]:
@@ -73,6 +74,10 @@ async def async_get_config_entry_diagnostics(
             "count": len(units),
         },
         "absence": _coordinator(data.absence),
+        "create": {
+            "allowed": data.creator is not None,
+            "permission_confirmed": data.creator.permitted if data.creator else None,
+        },
         "api_stats": {
             api: stats.as_dict() for api, stats in data.tracker.stats.items()
         },

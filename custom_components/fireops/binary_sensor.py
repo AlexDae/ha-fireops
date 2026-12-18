@@ -49,8 +49,11 @@ async def async_setup_entry(
             ExerciseSensor(data, SLOT_PREVIOUS),
             PreviousOpenSensor(data),
             *(PermissionSensor(data, key) for key in PERMISSIONS),
+            CreateAllowedSensor(data),
         ]
     )
+    if data.creator is not None:
+        async_add_entities([PermissionSensor(data, "operation:create")])
 
     def unit_entities(key: str, unit: dict[str, Any]) -> list[Entity]:
         if unit.get("status_florianstation") in ("0", "1"):
@@ -145,6 +148,18 @@ PERMISSIONS: dict[str, Callable[[FireOpsRuntimeData], bool | None]] = {
 }
 
 
+def _operation_create(data: FireOpsRuntimeData) -> bool | None:
+    # Bekannt erst nach der ersten echten Anlage/Beendigung (nie geprüft,
+    # weil eine Prüfung selbst etwas auslösen könnte).
+    return data.creator.permitted if data.creator else None
+
+
+# Nur mit erlaubter Einsatzanlage angelegt (Token der Einsatzanlage).
+CREATE_PERMISSIONS: dict[str, Callable[[FireOpsRuntimeData], bool | None]] = {
+    "operation:create": _operation_create,
+}
+
+
 class PermissionSensor(FireOpsServiceEntity, BinarySensorEntity):
     """Hat der Token diese Permission? (Gerät „FireOPS“, Diagnose)."""
 
@@ -159,4 +174,22 @@ class PermissionSensor(FireOpsServiceEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         """True = vorhanden, False = fehlt, None = (noch) nicht geprüft."""
-        return PERMISSIONS[self.permission](self._runtime)
+        value_fn = (
+            PERMISSIONS.get(self.permission) or CREATE_PERMISSIONS[self.permission]
+        )
+        return value_fn(self._runtime)
+
+
+class CreateAllowedSensor(FireOpsServiceEntity, BinarySensorEntity):
+    """Ist die Einsatzanlage erlaubt (Häkchen + eigener Token)?"""
+
+    _attr_translation_key = "create_allowed"
+
+    def __init__(self, data: FireOpsRuntimeData) -> None:
+        """Entität anlegen."""
+        super().__init__(data, "create_allowed")
+
+    @property
+    def is_on(self) -> bool:
+        """True, wenn Aktionen Einsätze anlegen dürfen."""
+        return self._runtime.creator is not None

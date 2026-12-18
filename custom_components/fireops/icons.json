@@ -19,6 +19,13 @@
           "on": "mdi:shield-check-outline",
           "off": "mdi:shield-off-outline"
         }
+      },
+      "create_allowed": {
+        "default": "mdi:alarm-light-outline",
+        "state": {
+          "on": "mdi:alarm-light",
+          "off": "mdi:alarm-light-off-outline"
+        }
       }
     },
     "datetime": {
@@ -229,6 +236,17 @@
     },
     "end_absence": {
       "service": "mdi:account-check"
+    },
+    "create_operation": {
+      "service": "mdi:alarm-light",
+      "sections": {
+        "notification": "mdi:bell-outline",
+        "location": "mdi:map-marker-outline",
+        "caller": "mdi:phone-outline"
+      }
+    },
+    "close_operation": {
+      "service": "mdi:alarm-light-off-outline"
     }
   }
 }

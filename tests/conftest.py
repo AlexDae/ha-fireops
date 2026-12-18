@@ -44,8 +44,36 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 @pytest.fixture(autouse=True)
 def no_sleep() -> Generator[AsyncMock]:
     """Wartezeiten nach HTTP 429 in Tests überspringen."""
-    with patch("custom_components.fireops.api.asyncio.sleep", AsyncMock()) as mock:
+    with (
+        patch("custom_components.fireops.api.asyncio.sleep", AsyncMock()) as mock,
+        patch("custom_components.fireops.operation_create.asyncio.sleep", mock),
+    ):
         yield mock
+
+
+CREATE_URL = f"{DEFAULT_BASE_URL}/operations"
+CLOSE_URL = f"{DEFAULT_BASE_URL}/operations/close"
+CREATE_TOKEN = "2|testcreatetoken"
+
+
+@pytest.fixture(autouse=True)
+def no_unexpected_alarm(
+    request: pytest.FixtureRequest, aioclient_mock: AiohttpClientMocker
+) -> Generator[None]:
+    """Schutznetz: Kein Test darf unbemerkt einen Einsatz anlegen/beenden.
+
+    Nur Tests mit `@pytest.mark.allow_create` dürfen `POST /operations…`
+    senden. Alle anderen schlagen fehl, sobald so eine Anfrage auftaucht.
+    """
+    yield
+    if request.node.get_closest_marker("allow_create"):
+        return
+    posts = [
+        str(call[1])
+        for call in aioclient_mock.mock_calls
+        if call[0] == "POST" and str(call[1]).startswith(CREATE_URL)
+    ]
+    assert not posts, f"Unerwartete Einsatzanlage: {posts}"
 
 
 @pytest.fixture

@@ -35,7 +35,9 @@ je Bereich einstellbar: Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit.
 | `api.py` | HTTP-Client, übersetzt HTTP-Fehler in eigene Ausnahmen; ÖÖLFV mit 60 s Zeitüberschreitung |
 | `models.py` | Reine Logik ohne HA-Abhängigkeiten: welcher Einsatz aktuell/letzter ist, Zuordnung zur ÖÖLFV, alle Werte (`OperationView`), Fahrzeughilfen |
 | `coordinator.py` | Die vier Coordinators (gemeinsame Basis: Intervall, Rate-Limit-Aufschub, Datenstand), Berechtigungen, Reparatur-Hinweise, Fehlerübersetzung, Schreiben der Abwesenheit |
-| `tracking.py` | `RequestTracker` je Eintrag in `hass.data`: Mindestabstand je Endpunkt, Statistik je API, letzte Fahrzeugdaten – übersteht ein Neuladen |
+| `tracking.py` | `RequestTracker` (einer für alle Einträge) in `hass.data`: Mindestabstand je Endpunkt, Statistik je Bereich, letzte Fahrzeugdaten, Schutz der Einsatzanlage (Lock, Sperrfrist) – übersteht Neuladen und Neuanlegen |
+| `operation_create.py` | **Einsatzanlage**: Anlegen/Beenden mit allen Schutzstufen (siehe unten) |
+| `logbook.py` | Logbuch-Texte für `fireops_operation_created/closed` |
 | `diagnostics.py` | Diagnose-Download ohne Token und ohne Einsatzinhalte |
 | `__init__.py` | Start, Migration (v1→v2, 2.1→2.2), Aufräumen alter Entitäten/Geräte, Löschen verschwundener Fahrzeuge |
 | `config_flow.py` | Einrichtung (ein Token), Reauth, Neu konfigurieren, Optionen (`OptionsFlowWithReload`) |
@@ -100,12 +102,15 @@ dem sie erlaubt ist.
 
 ## Mindestabstände, Rate Limits und Gerät „FireOPS“
 
-Der `RequestTracker` (`tracking.py`) gehört zum **Token** (Schlüssel =
-`unique_id` des Eintrags, ein Hash des Tokens), nicht zum Client, und liegt
-in `hass.data`. Er überlebt also ein Neuladen und auch Löschen und
-Neuanlegen des Eintrags mit demselben Token – erst ein HA-Neustart setzt ihn
-zurück. Die Limits gelten laut FireOPS pro **Benutzer-Account**; andere
-Programme desselben Accounts kann die Integration nicht sehen.
+Es gibt seit 0.6.0 **einen** `RequestTracker` (`tracking.py`) für alle
+FireOPS-Einträge, abgelegt in `hass.data`. Er überlebt Neuladen und auch
+Löschen und Neuanlegen – auch mit einem neuen Token; erst ein HA-Neustart
+setzt ihn zurück. Grund: Die Limits gelten laut FireOPS pro
+**Benutzer-Account**, und welcher Token zu welchem Account gehört, sieht die
+Integration nicht (0.5.1 war je Token: ein neuer Token löste ein 429 aus).
+Nachteil nur bei mehreren Einträgen mit verschiedenen Accounts: Sie bremsen
+sich gegenseitig. Andere Programme desselben Accounts kann die Integration
+nicht sehen.
 
 1. **Mindestabstand je Endpunkt** (`ENDPOINT_MIN_SPACING`, aus den Rate
    Limits plus ~10 % Reserve): Vor jeder Anfrage prüft der Client, wann derselbe Endpunkt zuletzt
@@ -141,6 +146,40 @@ Geräte entstehen dynamisch (`async_track_units`), sobald ein Fahrzeug
 auftaucht. Verschwundene Fahrzeuge bleiben „nicht verfügbar“ und dürfen
 über `async_remove_config_entry_device` gelöscht werden; noch gelieferte
 nicht.
+
+## Einsatzanlage (`operation_create.py`)
+
+Optional und standardmäßig aus. Aktiv nur, wenn `entry.options["allow_create"]`
+gesetzt ist **und** `entry.data["create_token"]` existiert; dann legt
+`async_setup_entry` einen `OperationCreator` mit eigenem `FireOpsClient`
+(Token der Einsatzanlage) an. Beim Setup wird dabei **nichts** gesendet.
+
+```
+fireops.create_operation (Admin-Aktion, Schema ohne Standardwerte für Pflichtfelder)
+  └─ OperationCreator.async_create
+       ├─ build_payload: Art/Unterart prüfen, nur angegebene Felder
+       ├─ simulate? -> fertige Anfrage zurück, ENDE
+       ├─ Lock (eine Anlage gleichzeitig) + Sperrfrist für identische Anfragen (60 s)
+       ├─ POST /operations  (Token der Einsatzanlage, 30 s Timeout)
+       │    ├─ 201 -> Antwort, Ereignis, Log, Refresh der Einsätze
+       │    ├─ 429 -> ≤ 60 s warten, genau EIN zweiter Versuch
+       │    ├─ 422 -> ServiceValidationError mit Meldung der API
+       │    ├─ 401/403 -> HomeAssistantError + Reparatur-Hinweis (kein Reauth des Eintrags)
+       │    └─ Timeout/Verbindung/5xx -> NIE neu senden:
+       │         GET /operations/active (normaler Token): passender, frischer
+       │         Einsatz gefunden -> Erfolg (confirmed_after_error), sonst „unklar“
+       └─ Sperrfrist auch nach „unklar“ gesetzt
+```
+
+`fireops.close_operation` nutzt denselben Lock; 429 genau einmal wiederholt,
+404 = kein passender Einsatz, `free_time` als Ortszeit `Y-m-d H:i:s`
+(höchstens 10 min in der Zukunft).
+
+Der Lock und die Sperrfrist liegen im `RequestTracker` (`CreateGuard`) und
+überstehen damit ein Neuladen. Tests: `tests/test_create_operation.py`;
+zusätzlich lässt das Fixture `no_unexpected_alarm` in `conftest.py` **jeden**
+Test fehlschlagen, der ohne Markierung `allow_create` ein `POST /operations…`
+sendet.
 
 ## Berechtigungen und Reparatur-Hinweise
 

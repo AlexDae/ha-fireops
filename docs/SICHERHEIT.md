@@ -5,11 +5,24 @@ oder Tokens. Der FireOPS-Token wird nur im Einrichtungsdialog von Home
 Assistant eingegeben und von Home Assistant selbst gespeichert
 (`/config/.storage/core.config_entries`), nicht in diesem Code.
 
+## Zwei Tokens (seit 0.6.0)
+
+| Token | Permissions | Wofür |
+|---|---|---|
+| normaler Token | `operation:read`, optional `unit:read`, `event:export`, `absence:manage` | alles Lesende und die Abwesenheit |
+| Token der Einsatzanlage (optional) | **nur** `operation:create` | Einsätze anlegen und beenden |
+
+Der zweite Token liegt nur bei erlaubter Einsatzanlage in Home Assistant
+(`entry.data["create_token"]`); Ausschalten in den Optionen löscht ihn. In
+der Diagnose-Datei sind beide geschwärzt. So kann der normale Token keine
+Alarmierung auslösen, und die Einsatzanlage lässt sich in FireOPS unabhängig
+sperren (Token löschen).
+
 ## Die Schutzschichten
 
 | Schicht | Wo | Was sie tut |
 |---|---|---|
-| **1. Design** | Code | Die Integration hat keinen Ort für Tokens im Code. Der Token kommt zur Laufzeit aus dem Config Entry |
+| **1. Design** | Code | Die Integration hat keinen Ort für Tokens im Code. Die Tokens kommen zur Laufzeit aus dem Config Entry |
 | **2. `.gitignore`** | lokal | Typische Geheimnis-Dateien (`secrets.yaml`, `.env`, `*.key`, `*.pem`, `*.token`, `.storage/` …) werden von Git ignoriert |
 | **3. pre-commit-Hooks** | lokal, vor jedem Commit | Blockieren den Commit bei Fund (Details unten) |
 | **4. GitHub Actions** | bei jedem Push | Job `secrets`: gitleaks über die **gesamte Historie** plus dieselben Hooks. Ein Fund macht den Workflow rot |
@@ -48,7 +61,8 @@ auch in einem privaten Repository und auch nach dem Löschen.
    löschen und einen neuen anlegen. Bei anderen Keys/Passwörtern beim
    jeweiligen Anbieter ändern.
 2. Neuen Token in Home Assistant eintragen (Geräte & Dienste → FireOPS →
-   „Erneut authentifizieren“ bzw. Eintrag neu einrichten).
+   „Erneut authentifizieren“ bzw. Eintrag neu einrichten; den Token der
+   Einsatzanlage unter **Konfigurieren**).
 3. Erst danach die Datei bereinigen und den Vorfall in `docs/DEVLOG.md`
    festhalten (ohne den Wert selbst).
 

@@ -35,6 +35,8 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import FireOpsClient
 from .const import (
+    CONF_ALLOW_CREATE,
+    CONF_CREATE_TOKEN,
     CONF_OPERATIONS_INTERVAL,
     DOMAIN,
     LEGACY_CONF_SCAN_INTERVAL,
@@ -48,6 +50,7 @@ from .coordinator import (
     UnitsCoordinator,
     delete_permission_issues,
 )
+from .operation_create import OperationCreator, delete_create_issues
 from .services import async_setup_services
 from .tracking import RequestTracker, request_tracker
 
@@ -72,6 +75,8 @@ class FireOpsRuntimeData:
     units: UnitsCoordinator
     absence: AbsenceCoordinator | None
     tracker: RequestTracker
+    # Nur mit Häkchen „Einsatzanlage erlauben“ UND eigenem Token, sonst None.
+    creator: OperationCreator | None = None
 
 
 type FireOpsConfigEntry = ConfigEntry[FireOpsRuntimeData]
@@ -111,12 +116,13 @@ async def async_migrate_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) ->
 
 async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> bool:
     """Config Entry einrichten."""
-    tracker = request_tracker(hass, entry.unique_id or entry.entry_id)
+    tracker = request_tracker(hass)
     client = FireOpsClient(
         async_get_clientsession(hass), entry.data[CONF_API_TOKEN], tracker=tracker
     )
     # Berechtigungen werden bei jedem Start neu festgestellt.
     delete_permission_issues(hass, entry)
+    delete_create_issues(hass, entry)
 
     operations = OperationsCoordinator(hass, entry, client, tracker)
     await operations.async_config_entry_first_refresh()
@@ -138,7 +144,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> b
     entry.runtime_data = FireOpsRuntimeData(
         operations, export_events, units, absence, tracker
     )
+    # Einsatzanlage: nur, wenn ausdrücklich erlaubt UND eigener Token da ist.
+    # Hier wird NICHTS gesendet – nur das Objekt für die Aktionen angelegt.
+    create_token = entry.data.get(CONF_CREATE_TOKEN)
+    if entry.options.get(CONF_ALLOW_CREATE) and create_token:
+        entry.runtime_data.creator = OperationCreator(
+            hass,
+            entry,
+            FireOpsClient(async_get_clientsession(hass), create_token, tracker=tracker),
+            client,
+            tracker.create_guard,
+        )
     _async_remove_legacy(hass, entry)
+    _async_enable_former_defaults(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -161,9 +179,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> 
     """Beim Löschen auch die Reparatur-Hinweise entfernen.
 
     Die Mitschrift (`RequestTracker`) bleibt bis zum HA-Neustart erhalten:
-    Wird derselbe Token gleich wieder eingerichtet, kennt sie die Abstände.
+    Wird FireOPS gleich wieder eingerichtet (auch mit neuem Token), kennt sie
+    die Abstände.
     """
     delete_permission_issues(hass, entry)
+    delete_create_issues(hass, entry)
 
 
 async def async_remove_config_entry_device(
@@ -228,3 +248,41 @@ def _async_remove_legacy(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None
     for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
         if device.identifiers & legacy:
             devices.async_remove_device(device.id)
+
+
+# Bis 0.5.x standardmäßig deaktivierte Entitäten, die seit 0.6.0 standardmäßig
+# aktiv sind (Wunsch des Besitzers). Endungen der unique_id.
+FORMER_DISABLED_SUFFIXES: tuple[str, ...] = (
+    "_operation_priority",
+    "_operation_category",
+    "_operation_postal_code",
+    "_operation_involved",
+    "_operation_created",
+    "_operation_siren_program",
+    "_operation_last_action",
+    "_operation_open_actions",
+    "_operation_call_source",
+    "_operation_unit_count",
+    "_unit_last_status",
+    "_unit_talk_group",
+    "_unit_accepted",
+    "_unit_free",
+)
+
+
+def _async_enable_former_defaults(
+    hass: HomeAssistant, entry: FireOpsConfigEntry
+) -> None:
+    """Früher von der Integration deaktivierte Entitäten einschalten.
+
+    Nur, wenn die Integration sie deaktiviert hat (`disabled_by=integration`)
+    – vom Benutzer ausgeschaltete bleiben aus. Home Assistant lädt den
+    Eintrag danach einmal neu; der RequestTracker verhindert dabei 429.
+    """
+    entities = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(entities, entry.entry_id):
+        if (
+            entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+            and entity.unique_id.endswith(FORMER_DISABLED_SUFFIXES)
+        ):
+            entities.async_update_entity(entity.entity_id, disabled_by=None)

@@ -1,9 +1,9 @@
-"""Mitschrift je Token: Abstände zwischen Anfragen und Statistik je API.
+"""Mitschrift für alle Einträge: Abstände zwischen Anfragen, Statistik je API.
 
 Der `RequestTracker` lebt in `hass.data` und übersteht damit ein Neuladen
 des Eintrags (Optionen speichern, Entität einschalten …) und auch Löschen
-und Neuanlegen mit demselben Token, nicht aber einen Neustart von Home
-Assistant. Er erfüllt drei Aufgaben:
+und Neuanlegen – auch mit einem neuen Token –, nicht aber einen Neustart von
+Home Assistant. Er erfüllt drei Aufgaben:
 
 1. **Mindestabstand je Endpunkt** (`ENDPOINT_MIN_SPACING`): Der Client fragt
    einen Endpunkt nie öfter, als FireOPS es erlaubt. Kurze Wartezeiten
@@ -22,6 +22,7 @@ Token.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -88,8 +89,21 @@ class UnitsMemory:
 
 
 @dataclass
+class CreateGuard:
+    """Schutz der Einsatzanlage, der ein Neuladen überstehen muss.
+
+    `lock`: immer nur eine Anlage/Beendigung gleichzeitig.
+    `recent`: Zeitpunkt der letzten Anlage je „identischer“ Anfrage
+    (Sperrfrist gegen Doppelauslösung).
+    """
+
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    recent: dict[tuple[Any, ...], datetime] = field(default_factory=dict)
+
+
+@dataclass
 class RequestTracker:
-    """Abstände, Statistik und Fahrzeug-Gedächtnis eines Tokens."""
+    """Abstände, Statistik und Fahrzeug-Gedächtnis (gemeinsam für alle Einträge)."""
 
     last_request: dict[str, datetime] = field(default_factory=dict)
     stats: dict[str, ApiStats] = field(
@@ -99,6 +113,7 @@ class RequestTracker:
     # Ergebnis der Prüfung von `unit:read` (None = noch nicht geprüft) und
     # Zeitpunkt des letzten Versuchs – siehe UnitsCoordinator.
     unit_read: bool | None = None
+    create_guard: CreateGuard = field(default_factory=CreateGuard)
     unit_read_checked: datetime | None = None
     _listeners: list[Callable[[], None]] = field(default_factory=list)
 
@@ -194,12 +209,17 @@ def _int_header(headers: Any, name: str) -> int | None:
         return None
 
 
-def request_tracker(hass: HomeAssistant, key: str) -> RequestTracker:
-    """Tracker je Token (Schlüssel = unique_id des Eintrags = Hash des Tokens).
+def request_tracker(hass: HomeAssistant) -> RequestTracker:
+    """Der eine Tracker für alle FireOPS-Einträge (seit 0.6.0).
 
-    Je Token statt je Eintrag: Wird der Eintrag gelöscht und mit demselben
-    Token neu angelegt, kennt der neue die Abstände des alten. Die Rate Limits
-    gelten laut FireOPS ohnehin je Benutzer-Account, nicht je Eintrag.
+    Die Rate Limits gelten laut FireOPS je Benutzer-Account – nicht je Token
+    oder Eintrag. Welcher Token zu welchem Account gehört, sieht die
+    Integration nicht. Ein gemeinsamer Tracker ist daher die sichere Wahl:
+    Auch ein gelöschter und mit einem NEUEN Token neu angelegter Eintrag kennt
+    die Abstände des alten. Nachteil nur bei mehreren Einträgen mit
+    verschiedenen Accounts: Sie bremsen sich unnötig gegenseitig.
     """
-    store: dict[str, RequestTracker] = hass.data.setdefault(f"{DOMAIN}_tracker", {})
-    return store.setdefault(key, RequestTracker())
+    tracker: RequestTracker | None = hass.data.get(f"{DOMAIN}_tracker")
+    if tracker is None:
+        tracker = hass.data[f"{DOMAIN}_tracker"] = RequestTracker()
+    return tracker

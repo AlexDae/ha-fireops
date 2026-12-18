@@ -13,9 +13,13 @@ Sie zeigt in Home Assistant an:
 - Status, Position und Einsatzzeiten jedes **Fahrzeugs**,
 - deine eigene **Abwesenheit** – und lässt dich sie ein- und ausschalten.
 
-Die Integration legt **keine** Einsätze an, beendet keine und löst keine
-Alarmierung aus. Jeder Wert ist ein **eigener Sensor** – es gibt keine
-Daten in Attributen.
+Optional – nur nach ausdrücklicher Freigabe und mit eigenem Token – kann sie
+über Aktionen **Einsätze anlegen und beenden**, z. B. für eine
+Brandmeldeanlage oder eine manuelle Alarmierung (siehe
+[Einsatzanlage](#einsatzanlage)). Standardmäßig ist das aus: Ohne Freigabe
+legt die Integration keine Einsätze an und löst keine Alarmierung aus.
+
+Jeder Wert ist ein **eigener Sensor** – es gibt keine Daten in Attributen.
 
 ## Datenquellen
 
@@ -75,16 +79,16 @@ bei „Letzter Einsatz“ beginnt sie mit `…letzter_einsatz_…`):
 | `binary_sensor.letzter_einsatz_offen` | läuft noch (nur „Letzter Einsatz“) | Operations | ● |
 | `sensor.letzter_einsatz_einsatzende` | Ende (nur „Letzter Einsatz“) | beide | ● |
 | `sensor.letzter_einsatz_dauer` | Dauer in Minuten (nur „Letzter Einsatz“) | beide | ● |
-| `…_prioritat` | Priorität | ÖÖLFV | ○ |
-| `…_kategorie` | BRAND, TECHNISCH … | Operations | ○ |
-| `…_postleitzahl` | PLZ | ÖÖLFV | ○ |
-| `…_beteiligte` | beteiligte Person/Objekt | beide | ○ |
-| `…_einsatz_angelegt` | Zeitpunkt der Anlage | beide | ○ |
-| `…_sirenenprogramm` | z. B. „FEUER“ | ÖÖLFV | ○ |
-| `…_letzte_massnahme` | z. B. „Polizei verständigen – ERLEDIGT“ | ÖÖLFV | ○ |
-| `…_offene_massnahmen` | Anzahl nicht erledigter Maßnahmen | ÖÖLFV | ○ |
-| `…_anrufquelle` | z. B. „122“ | ÖÖLFV | ○ |
-| `…_anzahl_einheiten` | Anzahl alarmierter Einheiten | ÖÖLFV | ○ |
+| `…_prioritat` | Priorität | ÖÖLFV | ● |
+| `…_kategorie` | BRAND, TECHNISCH … | Operations | ● |
+| `…_postleitzahl` | PLZ | ÖÖLFV | ● |
+| `…_beteiligte` | beteiligte Person/Objekt | beide | ● |
+| `…_einsatz_angelegt` | Zeitpunkt der Anlage | beide | ● |
+| `…_sirenenprogramm` | z. B. „FEUER“ | ÖÖLFV | ● |
+| `…_letzte_massnahme` | z. B. „Polizei verständigen – ERLEDIGT“ | ÖÖLFV | ● |
+| `…_offene_massnahmen` | Anzahl nicht erledigter Maßnahmen | ÖÖLFV | ● |
+| `…_anrufquelle` | z. B. „122“ | ÖÖLFV | ● |
+| `…_anzahl_einheiten` | Anzahl alarmierter Einheiten | ÖÖLFV | ● |
 | `…_einsatzstelle` | Einsatzstelle/ESZ | ÖÖLFV | ⚙ |
 
 **Ein dritter gleichzeitiger Einsatz** wird nur in „Aktive Einsätze“
@@ -108,10 +112,10 @@ Beispiel für „TANK“:
 | `sensor.tank_ausgeruckt_um` | im laufenden Einsatz (ÖÖLFV) | ● |
 | `sensor.tank_am_einsatzort_um` | im laufenden Einsatz (ÖÖLFV) | ● |
 | `binary_sensor.<name>_florianstation_besetzt` | nur bei Florianstationen | ● |
-| `sensor.tank_ubernommen_um` | im laufenden Einsatz (ÖÖLFV) | ○ |
-| `sensor.tank_einsatzbereit_um` | wieder frei (ÖÖLFV) | ○ |
-| `sensor.tank_letzte_statusanderung` | Zeitpunkt | ○ |
-| `sensor.tank_funkgruppe` | aktuelle Funkgruppe | ○ |
+| `sensor.tank_ubernommen_um` | im laufenden Einsatz (ÖÖLFV) | ● |
+| `sensor.tank_einsatzbereit_um` | wieder frei (ÖÖLFV) | ● |
+| `sensor.tank_letzte_statusanderung` | Zeitpunkt | ● |
+| `sensor.tank_funkgruppe` | aktuelle Funkgruppe | ● |
 | `sensor.tank_fahrzeugtyp` | z. B. „TLF-2“ | ⚙ |
 | `sensor.tank_kennung` | ELS-Kennung (unid) | ⚙ |
 | `sensor.tank_sybos_id` | SYBOS-ID | ⚙ ○ |
@@ -209,9 +213,141 @@ deaktiviert (siehe [Datenschutz und Datenbank](#datenschutz)).
 | ● `binary_sensor.fireops_berechtigung_unit_read` | Kommen die Fahrzeuge aus der ÖÖLFV-API, wird `unit:read` nach dem Start mit **einer** Anfrage geprüft; bis dahin `unbekannt`. Scheitert die Prüfung (z. B. Rate Limit), neuer Versuch nach 10 Minuten |
 | ● `binary_sensor.fireops_berechtigung_absence_manage` | |
 
+**Einsatzanlage** (nur wenn erlaubt, siehe [Einsatzanlage](#einsatzanlage)):
+
+| Entität | Inhalt |
+|---|---|
+| ● `binary_sensor.fireops_einsatzanlage_erlaubt` | `an`, wenn die Aktionen Einsätze anlegen dürfen (immer vorhanden) |
+| ● `binary_sensor.fireops_berechtigung_operation_create` | `unbekannt` bis zur ersten echten Anlage – geprüft wird nie mit einer Testanlage |
+| ● / ○ `sensor.fireops_einsatzanlage_…` | Status, Fehler, Rate-Limit-Treffer, letzter Fehler usw. wie oben |
+
 **Diagnose-Datei:** **Geräte & Dienste → FireOPS → ⋮ → Diagnose
 herunterladen** liefert dieselben Zahlen als Datei für Fehlerberichte – ohne
 Token und ohne Einsatzinhalte (keine Adressen, Namen, Koordinaten).
+
+## Einsatzanlage
+
+> ⚠️ **Kritische Funktion.** Ein angelegter Einsatz kann die Mannschaft per
+> Push alarmieren und ab Alarmstufe 2 automatisch an BFK und AFK
+> eskalieren. Vor dem ersten echten Einsatz mit dem Kommando absprechen und
+> mit `simulate: true` testen.
+
+### Freigeben
+
+1. Bei der Einrichtung (oder später unter **Konfigurieren**) das Häkchen
+   **„Einsatzanlage erlauben“** setzen.
+2. Im nächsten Schritt einen **eigenen Token** eintragen – in FireOPS unter
+   **API Tokens** anlegen, z. B. `HA_Einsatzanlage`, **nur** mit
+   `operation:create`. Der normale Token kann so nichts auslösen, und du
+   kannst die Einsatzanlage in FireOPS getrennt sperren.
+3. Der Token wird nur **lesend** geprüft – dabei wird nichts angelegt. Ob
+   `operation:create` wirklich gesetzt ist, zeigt sich bei der ersten
+   Anlage (`binary_sensor.fireops_berechtigung_operation_create`).
+
+Ausschalten: **Konfigurieren** → Häkchen weg. Der Token der Einsatzanlage
+wird dabei gelöscht.
+
+### Schutz vor Fehlauslösung
+
+| Schutz | Wirkung |
+|---|---|
+| Freigabe | Ohne Häkchen und eigenen Token wird jede Anlage abgelehnt – ohne Anfrage an FireOPS |
+| Keine Entität | Kein Button, kein Schalter: kein Auslösen über Sprachassistenten, Dashboards oder Aktionen auf Bereiche/Labels. Nur die Aktionen unten |
+| Nur für Administratoren | Benutzer ohne Admin-Rechte können die Aktionen nicht aufrufen (Automationen und Skripte schon) |
+| Pflichtfelder ohne Standard | `tycod`, `sub_tycod`, `publish`, `full_chain`, `send_notification` müssen angegeben sein; Unterart muss zur Einsatzart passen |
+| Kein Doppel | Immer nur eine Anlage gleichzeitig; eine **identische** Anlage (gleiche Art, Unterart, Gruppen, `notify_by_type`) innerhalb von 60 s wird abgelehnt. Verschiedene (z. B. erst Kommando, dann alle) gehen sofort |
+| Kein blindes Wiederholen | Nur nach „Zu viele Anfragen“ (dann ist laut API nichts angelegt) genau ein zweiter Versuch, höchstens nach 60 s. Bei Zeitüberschreitung oder Serverfehler **nie** – die Integration prüft stattdessen die aktiven Einsätze und meldet „angelegt“ oder „unklar“ |
+| Nichts beim Start | Einrichten, Neuladen, Neustart senden nie etwas; es gibt keine Warteschlange |
+| Trockenlauf | `simulate: true` prüft alles und liefert die fertige Anfrage, ohne zu senden |
+| Nachvollziehbar | Eintrag im Log und im **Logbuch** (mit auslösender Automation), Ereignisse `fireops_operation_created` / `fireops_operation_closed`, Zähler am Gerät „FireOPS“ |
+
+### Aktion `fireops.create_operation`
+
+Die Felder heißen wie in der FireOPS-API. Im UI-Modus erscheinen sie als
+Formular (Pflichtfelder fest, optionale mit Häkchen; Benachrichtigung,
+Einsatzort und Anrufer als aufklappbare Bereiche).
+
+| Feld | Pflicht | Inhalt |
+|---|---|---|
+| `config_entry_id` | ja | FireOPS-Eintrag |
+| `tycod` | ja | `B0-BMA` (Brandmeldealarm), `PROBE` (Probe/Übung), `SELBST` (selbstständiger Einsatz) |
+| `sub_tycod` | ja | B0-BMA: `BMA1-BR`, `BMAFW-BR` · PROBE: `BMATEST-PROBE`, `SCHULUNG-PROBE`, `TECHNISCH-PROBE`, `ÜBUNGBR-PROBE`, `ÜBUNGTE-PROBE` · SELBST: `BMT-SELBST`, `SIRFEUER-SELBST` |
+| `publish` | ja | in der App veröffentlichen |
+| `full_chain` | ja | vollständige Alarmierungskette |
+| `send_notification` | ja | Push-Benachrichtigung (Gruppe „Einsätze“ bzw. bei PROBE „Probealarme“) |
+| `alarm_level` | nein | 0–3; **ab 2 Eskalation an BFK/AFK** |
+| `alarm_text`, `talk_group` | nein | Alarmtext (Vorlagen möglich), Funkgruppe |
+| `notify_by_type` | nein | Standardgruppe benachrichtigen; `false` = nur `notification_groups` |
+| `notification_groups` | nein | Liste von Gruppennamen aus den Team-Einstellungen (auch ein einzelner Text) |
+| `address_street`, `address_street_number`, `address_postal_code`, `address_postal_name`, `latitude`, `longitude` | nein | Einsatzort; ohne Angabe nimmt FireOPS Adresse und Koordinaten der Feuerwehr |
+| `caller_name`, `caller_number` | nein | Anrufer (nur für das Kommando sichtbar) |
+| `simulate` | nein | nur testen, nichts senden |
+
+Antwort (mit `response_variable`): `id`, `num_1` (Einsatznummer),
+`simulated`, `confirmed_after_error` (angelegt, aber erst nach einem Fehler
+über die aktiven Einsätze bestätigt).
+
+Beispiel – nur das Kommando alarmieren:
+
+```yaml
+alias: FireOPS Alarmierung Kommando
+mode: single
+sequence:
+  - action: fireops.create_operation
+    data:
+      config_entry_id: <FireOPS-Eintrag>
+      tycod: SELBST
+      sub_tycod: BMT-SELBST
+      publish: true
+      full_chain: true
+      send_notification: true
+      alarm_level: 0
+      alarm_text: Nur KDO Alarmierung
+      talk_group: FW-XX-HAUPT
+      notify_by_type: false
+      notification_groups:
+        - kommando
+    response_variable: einsatz
+```
+
+Beispiel – Brandmelder im Feuerwehrhaus, Alarmtext aus den ausgelösten
+Meldern:
+
+```yaml
+alias: FireOPS Alarmierung Brandmelder
+mode: single
+sequence:
+  - action: fireops.create_operation
+    data:
+      config_entry_id: <FireOPS-Eintrag>
+      tycod: B0-BMA
+      sub_tycod: BMAFW-BR
+      publish: true
+      full_chain: true
+      send_notification: true
+      alarm_level: 0
+      alarm_text: >-
+        Brandmelder ausgelöst: {{ expand('binary_sensor.melder_halle',
+        'binary_sensor.melder_werkstatt') | selectattr('state', 'eq', 'on')
+        | map(attribute='name') | join(', ') or 'unbekannter Melder' }}
+      notify_by_type: false
+      notification_groups:
+        - brandmeldealarm
+```
+
+Erst testen – in **Entwicklerwerkzeuge → Aktionen** mit `simulate: true`.
+
+### Aktion `fireops.close_operation`
+
+```yaml
+action: fireops.close_operation
+data:
+  config_entry_id: <FireOPS-Eintrag>
+  # id: "{{ einsatz.id }}"     # optional: genau diesen (nur über die API angelegte)
+  # free_time: "2027-01-10 14:30:00"  # optional, max. 10 min in der Zukunft
+```
+
+Ohne `id` wird der aktive Einsatz der Feuerwehr beendet.
 
 ## Voraussetzungen
 
@@ -286,6 +422,9 @@ Repository privat ist, bitte Variante A verwenden. Ist es öffentlich:
 3. Der Dialog erklärt Schritt für Schritt, wie der Token angelegt wird
    (siehe [API-Token anlegen](#api-token-anlegen)). Token einfügen →
    **Absenden**
+4. Optional: **„Einsatzanlage erlauben“** anhaken – dann folgt ein Schritt für
+   den eigenen Token der Einsatzanlage (siehe [Einsatzanlage](#einsatzanlage)).
+   Standard: aus.
 
 Der Token wird mit **einer** Anfrage geprüft (aktive Einsätze). Mögliche
 Meldungen:
@@ -319,16 +458,21 @@ FireOPS → ⋮ → Neu laden**. Hast du einen neuen Token angelegt:
 
 **Geräte & Dienste → FireOPS → Konfigurieren:**
 
-Je Bereich ein **Abfrage-Intervall**. Standard ist jeweils das Rate Limit
-plus etwa 10 % Reserve; kürzere Werte sind nicht möglich (auch gespeicherte
-ältere Werte werden angehoben).
+Je Bereich ein **Abfrage-Intervall**. Standard ist das Rate Limit plus etwa
+10 % Reserve (Abwesenheit: 10 s, eigene Änderungen werden ohnehin sofort neu
+abgefragt); kürzere Werte als das Minimum sind nicht möglich (auch
+gespeicherte ältere Werte werden angehoben).
 
-| Option | Standard = Minimum | Endpunkt | Limit |
+Außerdem: **Einsatzanlage erlauben** (Häkchen, Standard aus) und – wenn an –
+optional ein neuer Token für die Einsatzanlage. Ausschalten löscht den
+gespeicherten Token der Einsatzanlage.
+
+| Option | Standard | Endpunkt | Limit |
 |---|---|---|---|
 | Abfrage-Intervall Einsätze (Operations API) | 6 s | `/operations/active` + `/operations/last` | je 1 Anfrage / 5 s |
 | Abfrage-Intervall Einsatzdetails (ÖÖLFV-API) | 6 s | `/ooelfv/export/events` | 12 / Minute |
 | Abfrage-Intervall Fahrzeuge | 62 s | `/ooelfv/export/units`, ohne `event:export` `/operations/units` | 1 / Minute |
-| Abfrage-Intervall Abwesenheit (User API) | 2 s | `/user/absence` | 60 / Minute laut Header (Doku: 100) |
+| Abfrage-Intervall Abwesenheit (User API) | **10 s** (Minimum 2 s) | `/user/absence` | 60 / Minute laut Header (Doku: 100) |
 | Dauer beim Einschalten der Abwesenheit | 24 h (1–720 h) | – | nur mit `absence:manage` |
 
 Maximum für alle Intervalle: 600 s. Das Intervall zählt ab dem Ende einer
@@ -442,7 +586,9 @@ versehentlich etwas eingecheckt wird – Details in
 |---|---|
 | Keine Fahrzeuge / keine Adresse | **Einstellungen → Reparaturen** prüfen; nach dem Start bis zu einer Minute warten (ÖÖLFV-API ist langsam) |
 | Alle FireOPS-Entitäten „nicht verfügbar“ | Hinweis „Erneut authentifizieren“ prüfen; sonst Log (siehe unten) |
-| Einzelne Sensoren fehlen | Sie sind standardmäßig deaktiviert: Gerät → Entitäten → einschalten |
+| Einzelne Sensoren fehlen | Wenige sind standardmäßig deaktiviert (SYBOS-ID, Zähler am Gerät „FireOPS“): Gerät → Entitäten → einschalten. Seit 0.6.0 sind alle Einsatz- und Fahrzeugwerte aktiv; früher automatisch deaktivierte werden beim Update eingeschaltet |
+| Aktion „Einsatz anlegen“: „nicht erlaubt“ | Optionen → „Einsatzanlage erlauben“ |
+| Aktion „Einsatz anlegen“: „Ausgang unklar“ | Zeitüberschreitung o. Ä. und der Einsatz war danach nicht bei den aktiven zu finden. In FireOPS nachsehen – **nicht** einfach erneut auslösen |
 | Werte zum letzten Einsatz fehlen teils | ÖÖLFV-Details gibt es nur bis 3 Tage nach Einsatzende |
 | „Too many requests“ im Log | Die Integration hält die Limits selbst ein (mit Reserve), und bei einem 429 bleiben die Werte bis zu 5 Minuten sichtbar. Häufen sich Treffer (`sensor.fireops_…_rate_limit_treffer`), fragt fast sicher ein anderes Programm mit demselben **Account** dieselben Daten ab – auch mit einem anderen Token. In FireOPS unter **API Tokens** nachsehen, welche Tokens laufend „zuletzt verwendet“ werden, und diese Abfragen abschalten; sonst Intervall erhöhen |
 | Werte aktualisieren sich nicht | `sensor.fireops_datenstand_…` und `sensor.fireops_…_status` am Gerät „FireOPS“ zeigen, welche API hängt und warum |

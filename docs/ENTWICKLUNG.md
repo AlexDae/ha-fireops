@@ -28,7 +28,12 @@ Anfragen raus.
 | `tests/test_units.py` | Fahrzeuge aus der ÖÖLFV mit Position, Einsatzzeiten, Ersatz über die Operations API, ganz ohne Permission, neue/verschwundene Fahrzeuge, Löschen |
 | `tests/test_absence.py` | Schalter (24 h, eingestellte Dauer, Schutzregeln), „Abwesend bis“, Aktionen, 422-Meldung, Reauth beim Schreiben, ohne Permission |
 | `tests/test_health.py` | Gerät „FireOPS“: Datenstände, Status/Fehler/Berechtigungen je API, deaktivierte Sensoren, Mindestabstand ohne Server-Anfrage, 429 bei Fahrzeugen und Abwesenheit hält die Werte, Diagnose ohne Token/Inhalte |
+| `tests/test_create_operation.py` | **Einsatzanlage:** ohne Freigabe abgelehnt, falsche Kombination, Pflichtfelder ohne Standard, Trockenlauf, nur Admin, nichts bei Setup/Neuladen, Anlage mit richtigem Token und genau den angegebenen Feldern, Sperrfrist (identisch gesperrt, verschieden erlaubt), 422, 429 höchstens einmal, Timeout ohne Neusenden (bestätigt/unklar), 401/403 mit Reparatur-Hinweis ohne Reauth, Beenden mit/ohne id und Fehlerfälle, Einrichtung/Optionen des zweiten Tokens, Diagnose, Logbuch |
 | `tests/test_no_endless_retry.py` | **Nachweis:** abgelehnter Token beim Start und im Betrieb – über einen simulierten Tag keine weiteren Anfragen; fehlende Permissions je genau ein Versuch |
+
+**Schutznetz:** Das Fixture `no_unexpected_alarm` (`conftest.py`) lässt jeden
+Test fehlschlagen, der ein `POST /operations…` sendet, ohne mit
+`@pytest.mark.allow_create` markiert zu sein.
 
 Die Tests laufen auf GitHub zweimal: mit Python 3.13 (Home Assistant 2026.2)
 und mit Python 3.14 (aktuelles Home Assistant).

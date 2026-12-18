@@ -1,10 +1,12 @@
 """Sensoren – jeder Wert ein eigener Sensor, keine Attribute.
 
-Sichtbarkeit nach den Home-Assistant-Regeln:
-- häufig gebraucht -> sichtbar
-- selten gebraucht -> angelegt, aber standardmäßig deaktiviert
-  (`entity_registry_enabled_default=False`, mit einem Klick einschaltbar)
+Sichtbarkeit:
+- Einsatz- und Fahrzeugwerte -> seit 0.6.0 alle standardmäßig aktiv (Wunsch
+  des Besitzers; bewusste Abweichung, siehe docs/HA-BEST-PRACTICES.md).
+  Ausnahme: SYBOS-ID bleibt standardmäßig deaktiviert.
 - technische Kennungen -> Kategorie „Diagnose“
+- Gerät „FireOPS“: Werte, die sich bei jeder Abfrage ändern, standardmäßig
+  deaktiviert
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     ALL_APIS,
+    API_CREATE,
     API_EXPORT,
     API_OPERATIONS,
     API_UNITS,
@@ -114,56 +117,46 @@ OPERATION_SENSORS: tuple[OperationSensorDescription, ...] = (
         value_fn=lambda v: v.duration_minutes,
         slots=(SLOT_PREVIOUS,),
     ),
-    # --- standardmäßig deaktiviert ---
+    # --- seltener gebraucht (seit 0.6.0 ebenfalls standardmäßig aktiv) ---
     OperationSensorDescription(
         key="operation_priority",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.priority,
     ),
     OperationSensorDescription(
         key="operation_category",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.category,
     ),
     OperationSensorDescription(
         key="operation_postal_code",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.postal_code,
     ),
     OperationSensorDescription(
         key="operation_involved",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.involved,
     ),
     OperationSensorDescription(
         key="operation_created",
         device_class=SensorDeviceClass.TIMESTAMP,
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.created,
     ),
     OperationSensorDescription(
         key="operation_siren_program",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.siren_program,
     ),
     OperationSensorDescription(
         key="operation_last_action",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.last_action,
     ),
     OperationSensorDescription(
         key="operation_open_actions",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.open_actions,
     ),
     OperationSensorDescription(
         key="operation_call_source",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.call_source,
     ),
     OperationSensorDescription(
         key="operation_unit_count",
-        entity_registry_enabled_default=False,
         value_fn=lambda v: v.unit_count,
     ),
     # --- Diagnose ---
@@ -246,14 +239,12 @@ UNIT_SENSORS: tuple[UnitSensorDescription, ...] = (
     UnitSensorDescription(
         key="unit_last_status",
         device_class=SensorDeviceClass.TIMESTAMP,
-        entity_registry_enabled_default=False,
         value_fn=lambda u: parse_datetime(
             u.get("lastStatusTimestamp"), EXPORT_TIME_ZONE
         ),
     ),
     UnitSensorDescription(
         key="unit_talk_group",
-        entity_registry_enabled_default=False,
         value_fn=lambda u: text(u.get("act_tetragroup")),
     ),
     UnitSensorDescription(
@@ -275,12 +266,13 @@ UNIT_SENSORS: tuple[UnitSensorDescription, ...] = (
 )
 
 # Zeiten der Einheit im laufenden ÖÖLFV-Einsatz: (key, Feld, sichtbar?)
+# Seit 0.6.0 alle standardmäßig aktiv (Wunsch des Besitzers).
 UNIT_EVENT_TIMES: tuple[tuple[str, str, bool], ...] = (
     ("unit_alerted", "alert_time", True),
-    ("unit_accepted", "accepted_time", False),
+    ("unit_accepted", "accepted_time", True),
     ("unit_enroute", "enroute_time", True),
     ("unit_arrived", "arrive_time", True),
-    ("unit_free", "free_time", False),
+    ("unit_free", "free_time", True),
 )
 
 
@@ -420,6 +412,7 @@ API_NAMES: dict[str, str] = {
     API_EXPORT: "ÖÖLFV-API",
     API_UNITS: "Fahrzeuge",
     API_USER: "User API",
+    API_CREATE: "Einsatzanlage",
 }
 
 
@@ -433,7 +426,9 @@ def api_coordinator(
         return data.export_events
     if api == API_UNITS:
         return data.units
-    return data.absence
+    if api == API_USER:
+        return data.absence
+    return None  # Einsatzanlage: kein Abfrage-Intervall
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -571,7 +566,10 @@ async def async_setup_entry(
     entities += [
         ApiSensor(data, api, description)
         for api in ALL_APIS
+        # Einsatzanlage nur, wenn sie erlaubt ist.
+        if api != API_CREATE or data.creator is not None
         for description in API_SENSORS
+        if api != API_CREATE or description.key not in ("api_interval",)
     ]
     async_add_entities(entities)
 

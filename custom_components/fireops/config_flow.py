@@ -7,6 +7,11 @@
   Reparatur-Hinweis. Fahrzeuge und ÖÖLFV werden hier bewusst NICHT geprüft:
   Sie erlauben nur 1 Anfrage pro Minute, die erste echte Abfrage direkt nach
   der Einrichtung würde sonst ans Limit stoßen.
+- **Einsatzanlage (optional):** Häkchen „Einsatzanlage erlauben“ (Standard
+  aus). Gesetzt -> zweiter Schritt mit eigenem Token (`operation:create`).
+  Dieser Token wird NUR mit `GET /operations/active` geprüft (401 = falsch,
+  403 = gültig ohne Leserecht = erwartet) – nie mit einer Anlage. In den
+  Optionen ein-/ausschaltbar; Ausschalten löscht den Token.
 - **Erneut authentifizieren:** startet, wenn der Token abgelehnt wird.
 - **Neu konfigurieren:** Token austauschen.
 - **Optionen:** Abfrage-Intervall je Bereich (Einsätze, Einsatzdetails,
@@ -38,6 +43,7 @@ from homeassistant.const import CONF_API_TOKEN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -58,6 +64,8 @@ from .api import (
 )
 from .const import (
     CONF_ABSENCE_DURATION,
+    CONF_ALLOW_CREATE,
+    CONF_CREATE_TOKEN,
     DEFAULT_ABSENCE_DURATION,
     DOMAIN,
     INTEGRATION_NAME,
@@ -77,13 +85,16 @@ INTERVAL_OPTIONS: tuple[tuple[str, int, int], ...] = tuple(
     (key, default, minimum) for key, (default, minimum) in INTERVALS.items()
 )
 
-TOKEN_SCHEMA = vol.Schema(
+PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+TOKEN_SCHEMA = vol.Schema({vol.Required(CONF_API_TOKEN): PASSWORD})
+USER_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_API_TOKEN): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-        )
+        vol.Required(CONF_API_TOKEN): PASSWORD,
+        vol.Required(CONF_ALLOW_CREATE, default=False): BooleanSelector(),
     }
 )
+CREATE_TOKEN_SCHEMA = vol.Schema({vol.Required(CONF_CREATE_TOKEN): PASSWORD})
 
 
 def _token_unique_id(token: str) -> str:
@@ -118,16 +129,45 @@ async def _async_validate(hass: HomeAssistant, token: str) -> str | None:
     return None
 
 
+async def _async_validate_create_token(hass: HomeAssistant, token: str) -> str | None:
+    """Token der Einsatzanlage prüfen – OHNE etwas anzulegen.
+
+    Einzige Anfrage: `GET /operations/active`. Ein Token nur mit
+    `operation:create` bekommt dort 403 (gültig, aber ohne Leserecht) – das
+    ist erwartet. 401 heißt: Token falsch. Ob `operation:create` wirklich
+    vorhanden ist, zeigt erst die erste echte Anlage.
+    """
+    client = FireOpsClient(async_get_clientsession(hass), token)
+    try:
+        await client.async_get_active_operations()
+    except (FireOpsPermissionError, FireOpsNoFiredepartmentError):
+        return None
+    except FireOpsAuthError:
+        return "invalid_auth"
+    except FireOpsAccountBlockedError:
+        return "account_blocked"
+    except FireOpsRateLimitError:
+        return "rate_limited"
+    except FireOpsConnectionError:
+        return "cannot_connect"
+    except Exception:  # noqa: BLE001 - unbekannte Fehler im Dialog anzeigen
+        LOGGER.exception("Unerwarteter Fehler bei der Prüfung des Anlage-Tokens")
+        return "unknown"
+    return None
+
+
 class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Config Flow für FireOPS."""
 
     VERSION = 2
     MINOR_VERSION = 2
 
+    _token: str
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Token eingeben und prüfen."""
+        """Token eingeben und prüfen; optional Einsatzanlage erlauben."""
         errors: dict[str, str] = {}
         if user_input is not None:
             token = user_input[CONF_API_TOKEN].strip()
@@ -135,14 +175,46 @@ class FireOpsConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
             if error := await _async_validate(self.hass, token):
                 errors[CONF_API_TOKEN] = error
+            elif user_input.get(CONF_ALLOW_CREATE):
+                self._token = token
+                return await self.async_step_create_token()
             else:
                 return self.async_create_entry(
-                    title=INTEGRATION_NAME, data={CONF_API_TOKEN: token}
+                    title=INTEGRATION_NAME,
+                    data={CONF_API_TOKEN: token},
+                    options={CONF_ALLOW_CREATE: False},
                 )
 
         return self.async_show_form(
             step_id="user",
-            data_schema=TOKEN_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(
+                USER_SCHEMA, user_input or {}
+            ),
+            errors=errors,
+            description_placeholders={"token_url": TOKEN_URL},
+        )
+
+    async def async_step_create_token(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Eigener Token für die Einsatzanlage (nur `operation:create`)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            create_token = user_input[CONF_CREATE_TOKEN].strip()
+            if error := await _async_validate_create_token(self.hass, create_token):
+                errors[CONF_CREATE_TOKEN] = error
+            else:
+                return self.async_create_entry(
+                    title=INTEGRATION_NAME,
+                    data={
+                        CONF_API_TOKEN: self._token,
+                        CONF_CREATE_TOKEN: create_token,
+                    },
+                    options={CONF_ALLOW_CREATE: True},
+                )
+        return self.async_show_form(
+            step_id="create_token",
+            data_schema=CREATE_TOKEN_SCHEMA,
             errors=errors,
             description_placeholders={"token_url": TOKEN_URL},
         )
@@ -206,18 +278,49 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
 
     config_entry: FireOpsConfigEntry
 
+    def __init__(self) -> None:
+        """Zwischenspeicher für den zweiten Schritt."""
+        self._options: dict[str, Any] = {}
+
+    def _create_enabled(self) -> bool:
+        """Ist die Einsatzanlage derzeit erlaubt (Häkchen + Token)?"""
+        return bool(
+            self.config_entry.options.get(CONF_ALLOW_CREATE)
+            and self.config_entry.data.get(CONF_CREATE_TOKEN)
+        )
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Optionen einstellen."""
         options = self.config_entry.options
+        errors: dict[str, str] = {}
         if user_input is not None:
             data = {**options}
             for key, _default, minimum in INTERVAL_OPTIONS:
                 data[key] = min(MAX_INTERVAL, max(minimum, int(user_input[key])))
             if CONF_ABSENCE_DURATION in user_input:
                 data[CONF_ABSENCE_DURATION] = int(user_input[CONF_ABSENCE_DURATION])
-            return self.async_create_entry(data=data)
+            allow = bool(user_input.get(CONF_ALLOW_CREATE))
+            data[CONF_ALLOW_CREATE] = allow
+            new_token = (user_input.get(CONF_CREATE_TOKEN) or "").strip()
+
+            if not allow:
+                # Ausschalten löscht den Token der Einsatzanlage sofort.
+                self._set_create_token(None)
+                return self.async_create_entry(data=data)
+            if new_token:
+                if error := await _async_validate_create_token(self.hass, new_token):
+                    errors[CONF_CREATE_TOKEN] = error
+                else:
+                    self._set_create_token(new_token)
+                    return self.async_create_entry(data=data)
+            elif self.config_entry.data.get(CONF_CREATE_TOKEN):
+                return self.async_create_entry(data=data)
+            else:
+                # Neu eingeschaltet: Token im nächsten Schritt abfragen.
+                self._options = data
+                return await self.async_step_create_token()
 
         schema: dict[Any, Any] = {
             vol.Required(key, default=options.get(key, default)): NumberSelector(
@@ -252,4 +355,44 @@ class FireOpsOptionsFlow(OptionsFlowWithReload):
                     mode=NumberSelectorMode.BOX,
                 )
             )
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))
+        schema[vol.Required(CONF_ALLOW_CREATE, default=self._create_enabled())] = (
+            BooleanSelector()
+        )
+        if self._create_enabled():
+            # Optional: Token der Einsatzanlage austauschen.
+            schema[vol.Optional(CONF_CREATE_TOKEN)] = PASSWORD
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={"token_url": TOKEN_URL},
+        )
+
+    async def async_step_create_token(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Token der Einsatzanlage beim Einschalten in den Optionen."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = user_input[CONF_CREATE_TOKEN].strip()
+            if error := await _async_validate_create_token(self.hass, token):
+                errors[CONF_CREATE_TOKEN] = error
+            else:
+                self._set_create_token(token)
+                return self.async_create_entry(data=self._options)
+        return self.async_show_form(
+            step_id="create_token",
+            data_schema=CREATE_TOKEN_SCHEMA,
+            errors=errors,
+            description_placeholders={"token_url": TOKEN_URL},
+        )
+
+    def _set_create_token(self, token: str | None) -> None:
+        """Token der Einsatzanlage in `entry.data` setzen bzw. löschen."""
+        data = dict(self.config_entry.data)
+        if token:
+            data[CONF_CREATE_TOKEN] = token
+        else:
+            data.pop(CONF_CREATE_TOKEN, None)
+        if data != dict(self.config_entry.data):
+            self.hass.config_entries.async_update_entry(self.config_entry, data=data)

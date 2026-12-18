@@ -5,10 +5,12 @@
         "title": "FireOPS verbinden",
         "description": "So legst du den Token an:\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen (oben rechts auf deinen Namen → **API Tokens**).\n2. Unter **Token Name** einen Namen eintragen, z. B. `Home Assistant`.\n3. Unter **Berechtigungen** diese Häkchen setzen:\n   - `operation:read` – **Pflicht**: aktuelle und letzte Einsätze\n   - `event:export` – empfohlen: Adresse, Funkgruppe, alarmierte Einheiten, Fahrzeugpositionen (nur für Benutzer mit der FireOPS-Rolle `admin`, `command` oder `edge_device`)\n   - `unit:read` – Fahrzeugstatus, falls `event:export` nicht möglich ist\n   - `absence:manage` – optional: deine Abwesenheit anzeigen und schalten\n   - Alles andere **nicht** anhaken.\n4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.\n5. Token unten einfügen und **Absenden**.\n\nFehlt eine optionale Berechtigung, lässt die Integration den Teil weg und meldet es unter **Einstellungen → Reparaturen**.\n\n**Wichtig:** Die Abfrage-Limits gelten pro FireOPS-Benutzer-Account. Nutzt ein anderes Programm mit deinem Account dieselben Daten (z. B. ein älterer REST-Sensor mit eigenem Token), teilen sich beide das Limit.",
         "data": {
-          "api_token": "API-Token"
+          "api_token": "API-Token",
+          "allow_create": "Einsatzanlage erlauben"
         },
         "data_description": {
-          "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert."
+          "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert.",
+          "allow_create": "⚠️ Erlaubt Automationen und Skripten, über die Aktion „FireOPS: Einsatz anlegen“ echte Einsätze in FireOPS anzulegen – inklusive Push-Benachrichtigung der Mannschaft. Standard: aus. Dafür ist im nächsten Schritt ein eigener Token nötig. Jederzeit in den Optionen abschaltbar."
         }
       },
       "reauth_confirm": {
@@ -29,6 +31,16 @@
         },
         "data_description": {
           "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert."
+        }
+      },
+      "create_token": {
+        "title": "Token für die Einsatzanlage",
+        "description": "Für die Einsatzanlage wird ein **eigener** Token verwendet. So kann der normale Token nichts auslösen, und du kannst die Einsatzanlage in FireOPS getrennt sperren.\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen.\n2. Token Name z. B. `HA_Einsatzanlage`.\n3. **Nur** `operation:create` anhaken.\n4. **Anlegen** und den Token sofort kopieren.\n5. Hier einfügen.\n\nGeprüft wird der Token nur lesend (es wird dabei **nichts** angelegt). Ob `operation:create` wirklich gesetzt ist, zeigt sich erst bei der ersten Anlage.\n\nTipp: Mit `simulate: true` lässt sich jede Alarmierung gefahrlos testen.",
+        "data": {
+          "create_token": "Token der Einsatzanlage"
+        },
+        "data_description": {
+          "create_token": "Token nur mit operation:create, z. B. `12|AbC…`. Wird nur in Home Assistant gespeichert."
         }
       }
     },
@@ -56,17 +68,38 @@
           "export_interval": "Abfrage-Intervall Einsatzdetails (ÖÖLFV-API)",
           "units_interval": "Abfrage-Intervall Fahrzeuge",
           "user_interval": "Abfrage-Intervall Abwesenheit (User API)",
-          "absence_duration": "Dauer beim Einschalten der Abwesenheit"
+          "absence_duration": "Dauer beim Einschalten der Abwesenheit",
+          "allow_create": "Einsatzanlage erlauben",
+          "create_token": "Neuer Token für die Einsatzanlage (optional)"
         },
         "data_description": {
           "operations_interval": "Aktive und letzte Einsätze – der Auslöser für Automationen. Limit: 1 Anfrage pro 5 Sekunden je Endpunkt. Minimum und Standard 6 s (mit Reserve).",
           "export_interval": "Adresse, Funkgruppe, alarmierte Einheiten usw. Limit: 12 Anfragen pro Minute. Minimum und Standard 6 s.",
           "units_interval": "Status und Position der Fahrzeuge (ÖÖLFV-API, ohne event:export aus der Operations API). Limit: 1 Anfrage pro Minute. Minimum und Standard 62 s.",
           "user_interval": "Eigene Abwesenheit. Limit laut FireOPS: 60 Anfragen pro Minute. Minimum und Standard 2 s. Nach eigenen Änderungen wird sofort abgefragt.",
-          "absence_duration": "Der Schalter „Abwesenheit“ setzt beim Einschalten eine Abwesenheit ab sofort für diese Anzahl Stunden (max. 720 = 30 Tage). Die FireOPS-API verlangt immer ein Ende."
+          "absence_duration": "Der Schalter „Abwesenheit“ setzt beim Einschalten eine Abwesenheit ab sofort für diese Anzahl Stunden (max. 720 = 30 Tage). Die FireOPS-API verlangt immer ein Ende.",
+          "allow_create": "Aus = die Aktionen „Einsatz anlegen“ und „Einsatz beenden“ werden abgelehnt, ohne FireOPS zu fragen. Ausschalten löscht den gespeicherten Token der Einsatzanlage.",
+          "create_token": "Nur ausfüllen, um den Token der Einsatzanlage auszutauschen."
         },
         "description": "Die Limits gelten pro FireOPS-Benutzer-Account. Fragen andere Programme mit demselben Account dieselben Daten ab (z. B. weitere Tokens), teilen sie sich das Limit – dann die Intervalle erhöhen."
+      },
+      "create_token": {
+        "title": "Token für die Einsatzanlage",
+        "description": "Für die Einsatzanlage wird ein **eigener** Token verwendet. So kann der normale Token nichts auslösen, und du kannst die Einsatzanlage in FireOPS getrennt sperren.\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen.\n2. Token Name z. B. `HA_Einsatzanlage`.\n3. **Nur** `operation:create` anhaken.\n4. **Anlegen** und den Token sofort kopieren.\n5. Hier einfügen.\n\nGeprüft wird der Token nur lesend (es wird dabei **nichts** angelegt). Ob `operation:create` wirklich gesetzt ist, zeigt sich erst bei der ersten Anlage.\n\nTipp: Mit `simulate: true` lässt sich jede Alarmierung gefahrlos testen.",
+        "data": {
+          "create_token": "Token der Einsatzanlage"
+        },
+        "data_description": {
+          "create_token": "Token nur mit operation:create, z. B. `12|AbC…`. Wird nur in Home Assistant gespeichert."
+        }
       }
+    },
+    "error": {
+      "invalid_auth": "Der Token ist ungültig.",
+      "account_blocked": "Das FireOPS-Benutzerkonto ist gesperrt.",
+      "rate_limited": "Zu viele Anfragen. Bitte ein paar Sekunden warten und erneut versuchen.",
+      "cannot_connect": "Keine Verbindung zu FireOPS möglich.",
+      "unknown": "Unerwarteter Fehler. Details stehen im Home-Assistant-Protokoll."
     }
   },
   "device": {
@@ -99,6 +132,13 @@
         "state": {
           "on": "Vorhanden",
           "off": "Fehlt"
+        }
+      },
+      "create_allowed": {
+        "name": "Einsatzanlage erlaubt",
+        "state": {
+          "on": "Erlaubt",
+          "off": "Aus"
         }
       }
     },
@@ -329,6 +369,36 @@
     },
     "rate_limited_unknown": {
       "message": "Zu viele Anfragen an FireOPS. Bitte etwas später erneut versuchen."
+    },
+    "create_not_allowed": {
+      "message": "Die Einsatzanlage ist für diesen Eintrag nicht erlaubt (Optionen: „Einsatzanlage erlauben“)."
+    },
+    "invalid_sub_tycod": {
+      "message": "Unterart {sub_tycod} passt nicht zu Einsatzart {tycod}. Erlaubt: {allowed}."
+    },
+    "duplicate_blocked": {
+      "message": "Eine identische Anlage wurde gerade erst gesendet. Schutz vor Doppelauslösung: noch {seconds} s gesperrt."
+    },
+    "create_rate_limited": {
+      "message": "FireOPS meldet zu viele Anfragen (max. 5 Anlagen pro Minute). Es wurde nichts angelegt."
+    },
+    "create_rejected": {
+      "message": "FireOPS hat die Anfrage abgelehnt: {message}"
+    },
+    "create_unclear": {
+      "message": "Ausgang unklar ({message}). Der Einsatz wurde nicht bei den aktiven Einsätzen gefunden. Bitte in FireOPS prüfen – NICHT blind erneut auslösen."
+    },
+    "create_permission_missing": {
+      "message": "Dem Token der Einsatzanlage fehlt die Permission operation:create."
+    },
+    "create_token_rejected": {
+      "message": "FireOPS hat den Token der Einsatzanlage abgelehnt."
+    },
+    "close_not_found": {
+      "message": "Kein passender aktiver Einsatz zum Beenden gefunden."
+    },
+    "free_time_future": {
+      "message": "Das Einsatzende darf höchstens 10 Minuten in der Zukunft liegen."
     }
   },
   "issues": {
@@ -343,6 +413,14 @@
     "missing_absence_manage": {
       "title": "FireOPS: Abwesenheit nicht verfügbar",
       "description": "Dem API-Token fehlt die Permission `absence:manage`, daher wird das Gerät „Abwesenheit“ nicht angelegt. Ergänze die Permission in FireOPS und lade die Integration danach neu oder trage den Token unter „Neu konfigurieren“ erneut ein."
+    },
+    "create_token_rejected": {
+      "title": "Token der Einsatzanlage abgelehnt",
+      "description": "FireOPS hat den Token der Einsatzanlage abgelehnt (gelöscht oder ungültig). Einsätze können nicht angelegt werden. Unter Optionen einen neuen Token für die Einsatzanlage eintragen."
+    },
+    "create_permission_missing": {
+      "title": "Einsatzanlage: Permission fehlt",
+      "description": "Dem Token der Einsatzanlage fehlt `operation:create`. In FireOPS unter API Tokens die Berechtigung setzen oder einen neuen Token anlegen und in den Optionen eintragen."
     }
   },
   "services": {
@@ -371,6 +449,121 @@
         "config_entry_id": {
           "name": "FireOPS-Eintrag",
           "description": "Eintrag, dessen Token absence:manage hat."
+        }
+      }
+    },
+    "create_operation": {
+      "name": "Einsatz anlegen",
+      "description": "⚠️ Legt einen echten Einsatz in FireOPS an und kann die Mannschaft alarmieren. Nur mit „Einsatzanlage erlauben“. Mit „Nur testen“ wird nichts gesendet. Identische Anlagen innerhalb von 60 Sekunden werden abgelehnt.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS-Eintrag",
+          "description": "Eintrag mit erlaubter Einsatzanlage."
+        },
+        "tycod": {
+          "name": "Einsatzart",
+          "description": "tycod laut FireOPS-API."
+        },
+        "sub_tycod": {
+          "name": "Unterart",
+          "description": "sub_tycod; muss zur Einsatzart passen."
+        },
+        "publish": {
+          "name": "In der App veröffentlichen",
+          "description": "publish"
+        },
+        "full_chain": {
+          "name": "Vollständige Alarmierungskette",
+          "description": "full_chain"
+        },
+        "send_notification": {
+          "name": "Push-Benachrichtigung senden",
+          "description": "send_notification – benachrichtigt je nach Einsatzart die Gruppe „Einsätze“ oder „Probealarme“."
+        },
+        "alarm_level": {
+          "name": "Alarmstufe",
+          "description": "0–3. ⚠️ Ab 2 eskaliert FireOPS automatisch an BFK und AFK."
+        },
+        "alarm_text": {
+          "name": "Alarmtext",
+          "description": "Freitext, max. 255 Zeichen. Vorlagen möglich."
+        },
+        "talk_group": {
+          "name": "Funkgruppe",
+          "description": "z. B. FW-GM-HAUPT"
+        },
+        "notify_by_type": {
+          "name": "Standardgruppe benachrichtigen",
+          "description": "notify_by_type. Aus = nur die angegebenen Benachrichtigungsgruppen."
+        },
+        "notification_groups": {
+          "name": "Benachrichtigungsgruppen",
+          "description": "Namen von Gruppen aus den Team-Einstellungen, z. B. kommando."
+        },
+        "address_street": {
+          "name": "Straße",
+          "description": "Ohne Angabe nimmt FireOPS die Adresse der Feuerwehr."
+        },
+        "address_street_number": {
+          "name": "Hausnummer",
+          "description": "Hausnummer des Einsatzortes."
+        },
+        "address_postal_code": {
+          "name": "PLZ",
+          "description": "Postleitzahl des Einsatzortes."
+        },
+        "address_postal_name": {
+          "name": "Ort",
+          "description": "Ortsname des Einsatzortes."
+        },
+        "latitude": {
+          "name": "Breitengrad",
+          "description": "Ohne Angabe nimmt FireOPS die Koordinaten der Feuerwehr."
+        },
+        "longitude": {
+          "name": "Längengrad",
+          "description": "Längengrad des Einsatzortes."
+        },
+        "caller_name": {
+          "name": "Anrufer Name",
+          "description": "Nur für das Kommando sichtbar."
+        },
+        "caller_number": {
+          "name": "Anrufer Nummer",
+          "description": "Nur für das Kommando sichtbar."
+        },
+        "simulate": {
+          "name": "Nur testen (nichts senden)",
+          "description": "Prüft alles und liefert die fertige Anfrage zurück, ohne sie an FireOPS zu senden."
+        }
+      },
+      "sections": {
+        "notification": {
+          "name": "Benachrichtigung"
+        },
+        "location": {
+          "name": "Einsatzort"
+        },
+        "caller": {
+          "name": "Anrufer"
+        }
+      }
+    },
+    "close_operation": {
+      "name": "Einsatz beenden",
+      "description": "Beendet den aktiven Einsatz bzw. einen über die API angelegten Einsatz. Nur mit „Einsatzanlage erlauben“.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS-Eintrag",
+          "description": "Eintrag mit erlaubter Einsatzanlage."
+        },
+        "id": {
+          "name": "Einsatz-ID",
+          "description": "Optional: id aus der Antwort von „Einsatz anlegen“. Ohne = aktiver Einsatz."
+        },
+        "free_time": {
+          "name": "Einsatzende",
+          "description": "Optional, höchstens 10 Minuten in der Zukunft. Ohne = jetzt."
         }
       }
     }

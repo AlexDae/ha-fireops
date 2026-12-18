@@ -35,6 +35,8 @@ ENDPOINT_UNITS: Final = "/operations/units"  # unit:read
 ENDPOINT_ABSENCE: Final = "/user/absence"  # absence:manage
 ENDPOINT_EXPORT_EVENTS: Final = "/ooelfv/export/events"  # event:export
 ENDPOINT_EXPORT_UNITS: Final = "/ooelfv/export/units"  # event:export
+ENDPOINT_CREATE_OPERATION: Final = "/operations"  # POST, operation:create
+ENDPOINT_CLOSE_OPERATION: Final = "/operations/close"  # POST (+ /{id})
 
 # Optionale Permissions. Fehlt eine, wird der Teil abgeschaltet und ein
 # Reparatur-Hinweis angezeigt (Schlüssel = translation_key des Hinweises).
@@ -60,17 +62,19 @@ CONF_EXPORT_INTERVAL: Final = "export_interval"
 CONF_UNITS_INTERVAL: Final = "units_interval"
 CONF_USER_INTERVAL: Final = "user_interval"
 
-# Standard = Minimum = Rate Limit plus Sicherheitsabstand (~10 %, auf ganze
-# Sekunden). Ohne Reserve kamen Anfragen durch die Planung von Home Assistant
+# Standard = Minimum (außer User API) = Rate Limit plus Sicherheitsabstand
+# (~10 %, auf ganze Sekunden). Ohne Reserve kamen Anfragen durch die Planung von Home Assistant
 # (ganze Sekunden) und schwankende Laufzeiten öfter minimal zu früh an (0.5.0).
-# Die User API meldet im Header `X-RateLimit-Limit: 60` (Doku: 100) – daher 2 s.
+# Die User API meldet im Header `X-RateLimit-Limit: 60` (Doku: 100) – daher
+# Minimum 2 s. Standard seit 0.6.0: 10 s (Wunsch des Besitzers; eigene
+# Änderungen werden ohnehin sofort neu abgefragt).
 DEFAULT_OPERATIONS_INTERVAL: Final = 6
 MIN_OPERATIONS_INTERVAL: Final = 6
 DEFAULT_EXPORT_INTERVAL: Final = 6
 MIN_EXPORT_INTERVAL: Final = 6
 DEFAULT_UNITS_INTERVAL: Final = 62
 MIN_UNITS_INTERVAL: Final = 62
-DEFAULT_USER_INTERVAL: Final = 2
+DEFAULT_USER_INTERVAL: Final = 10
 MIN_USER_INTERVAL: Final = 2
 MAX_INTERVAL: Final = 600
 
@@ -104,17 +108,21 @@ API_OPERATIONS: Final = "operations"
 API_EXPORT: Final = "export"
 API_UNITS: Final = "units"
 API_USER: Final = "user"
-# Erst exakte Pfade (Fahrzeuge aus beiden APIs), dann Pfad-Anfänge.
+API_CREATE: Final = "create"  # Einsatzanlage (eigener Token)
+# Erst exakte Pfade (Fahrzeuge aus beiden APIs, Anlegen), dann Pfad-Anfänge
+# (in dieser Reihenfolge geprüft: spezieller zuerst).
 API_PATHS: Final[dict[str, str]] = {
     "/operations/units": API_UNITS,
     "/ooelfv/export/units": API_UNITS,
+    "/operations": API_CREATE,
 }
 API_PREFIXES: Final[dict[str, str]] = {
+    "/operations/close": API_CREATE,
     "/operations/": API_OPERATIONS,
     "/ooelfv/": API_EXPORT,
     "/user/": API_USER,
 }
-ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_UNITS, API_USER)
+ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_UNITS, API_USER, API_CREATE)
 
 # `unit:read` wird einmal geprüft, auch wenn die Fahrzeuge aus der ÖÖLFV
 # kommen (Diagnose). Scheitert die Prüfung (z. B. Rate Limit), frühestens
@@ -172,6 +180,49 @@ UNIT_STATUS_TEXT: Final[dict[str, str]] = {
 
 # HA-Zustände dürfen höchstens 255 Zeichen lang sein.
 MAX_STATE_LENGTH: Final = 255
+
+# ----------------------------------------------------------------------
+# Einsatzanlage (POST /operations) – siehe operation_create.py
+# ----------------------------------------------------------------------
+# Option „Einsatzanlage erlauben“ (Standard aus) und der eigene Token dafür
+# (nur `operation:create`). Der Token liegt in `entry.data`.
+CONF_ALLOW_CREATE: Final = "allow_create"
+CONF_CREATE_TOKEN: Final = "create_token"
+
+# Erlaubte Kombinationen laut OpenAPI (`tycod` -> `sub_tycod`).
+OPERATION_TYPES: Final[dict[str, tuple[str, ...]]] = {
+    "B0-BMA": ("BMA1-BR", "BMAFW-BR"),
+    "PROBE": (
+        "BMATEST-PROBE",
+        "SCHULUNG-PROBE",
+        "TECHNISCH-PROBE",
+        "ÜBUNGBR-PROBE",
+        "ÜBUNGTE-PROBE",
+    ),
+    "SELBST": ("BMT-SELBST", "SIRFEUER-SELBST"),
+}
+
+# Anlegen darf länger dauern als eine Abfrage; danach gilt der Ausgang als
+# unklar und wird über die aktiven Einsätze geprüft – NIE neu gesendet.
+CREATE_REQUEST_TIMEOUT: Final = timedelta(seconds=30)
+# Bei 429 (laut API ist dann nichts angelegt) höchstens so lange warten und
+# genau einmal neu senden; länger -> Fehler.
+CREATE_MAX_RETRY_AFTER: Final = 60
+# Identische Anlage (gleiche Art, Unterart, Gruppen, notify_by_type)
+# innerhalb dieser Zeit wird abgelehnt (Schutz vor Doppelauslösung).
+DUPLICATE_BLOCK: Final = timedelta(seconds=60)
+# Beim Prüfen nach unklarem Ausgang: angelegter Einsatz muss so frisch sein.
+CREATE_MATCH_WINDOW: Final = timedelta(minutes=2)
+# Laut API darf das Einsatzende höchstens 10 Minuten in der Zukunft liegen.
+FREE_TIME_MAX_FUTURE: Final = timedelta(minutes=10)
+
+SERVICE_CREATE_OPERATION: Final = "create_operation"
+SERVICE_CLOSE_OPERATION: Final = "close_operation"
+EVENT_OPERATION_CREATED: Final = "fireops_operation_created"
+EVENT_OPERATION_CLOSED: Final = "fireops_operation_closed"
+ATTR_SIMULATE: Final = "simulate"
+ATTR_OPERATION_ID: Final = "id"
+ATTR_FREE_TIME: Final = "free_time"
 
 # Service-Aktionen
 SERVICE_SET_ABSENCE: Final = "set_absence"

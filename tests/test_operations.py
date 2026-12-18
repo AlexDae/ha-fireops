@@ -172,14 +172,46 @@ async def test_disabled_by_default_and_diagnostic(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Seltene Werte sind angelegt, aber deaktiviert; Kennungen unter Diagnose."""
+    """Seit 0.6.0 alle Einsatzwerte aktiv; Kennungen unter Diagnose."""
     mock_api(aioclient_mock, active=[operation()])
     await setup_entry(hass, mock_entry)
     registry = er.async_get(hass)
     prio = registry.async_get(f"{CUR}_prioritat")
-    assert prio is not None and prio.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-    assert hass.states.get(f"{CUR}_prioritat") is None
+    assert prio is not None and prio.disabled_by is None
+    assert hass.states.get(f"{CUR}_prioritat") is not None
     assert registry.async_get(f"{CUR}_einsatzstelle").entity_category == "diagnostic"
+
+
+async def test_formerly_disabled_entities_are_enabled(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Von 0.5.x deaktivierte Entitäten werden eingeschaltet – vom Benutzer
+    deaktivierte bleiben aus."""
+    mock_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    by_integration = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{mock_entry.entry_id}_current_operation_priority",
+        config_entry=mock_entry,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    by_user = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{mock_entry.entry_id}_current_operation_category",
+        config_entry=mock_entry,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    mock_api(aioclient_mock, active=[operation()])
+    await setup_entry(hass, mock_entry)
+    assert registry.async_get(by_integration.entity_id).disabled_by is None
+    assert (
+        registry.async_get(by_user.entity_id).disabled_by
+        is er.RegistryEntryDisabler.USER
+    )
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")

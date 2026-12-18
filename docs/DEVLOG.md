@@ -574,3 +574,56 @@ ungeprüft. Für den Besitzer nicht nachvollziehbar.
   (die Berechtigung wird nicht gebraucht), Fahrzeug-Ersatzweg gesperrt.
 - Tests: einmalige Prüfung auch über Neuladen, 403, 429 mit neuem Versuch.
   106 Tests grün.
+
+## 2026-12-18 12:00 – 0.6.0: Einsatzanlage, alle Werte aktiv, Abwesenheit 10 s, gemeinsame Mitschrift
+
+**Wunsch des Besitzers:** Einsätze anlegen können – „sehr kritisch, darf
+unter keinen Umständen versehentlich auslösen“. Plan mit ihm abgestimmt:
+Häkchen „Einsatzanlage erlauben“ bei Einrichtung und in den Optionen, eigener
+Token, nur Aktionen (keine Entität), Felder wie in der API (keine
+Umbenennung wie `only_these_groups` – auf seinen Einwand hin), keine Sperre
+einzelner Einsatzarten. Dazu die vorgemerkten Punkte: Abwesenheit Standard
+10 s, alle Einsatz-/Fahrzeugwerte aktiv außer SYBOS-ID, Tracker gemeinsam.
+
+**Vorab geprüft:**
+- Seine bisherigen Skripte (eingefügt, ohne Token): „Alle“, „Kommando“
+  (SELBST/BMT-SELBST mit `notify_by_type: false` und eigener Gruppe),
+  „Brandmelder“ (B0-BMA/BMAFW-BR, Alarmtext per Vorlage) und „Einsatz
+  beenden“. Alle abgedeckt. Im Skript „Brandmelder“ stand versehentlich ein
+  ganzes Skript im `data:`-Block – gemeldet. Anruferfelder werden doch
+  angeboten (seine Skripte nutzen sie mit Daten der Feuerwehr).
+- OpenAPI: kein Idempotenz-Schutz bei `POST /operations` → größtes Risiko
+  ist das Wiederholen nach Zeitüberschreitung (Doppelalarm). Daher nie neu
+  senden außer nach 429 (laut Doku wird dann nichts angelegt).
+- HA-Regeln (contributors.home-assistant.io): Aktionen in `async_setup`,
+  `async_register_admin_service` für sicherheitsrelevante Aktionen,
+  `SupportsResponse.OPTIONAL`, Fehlerarten, nicht vor dem Werfen loggen.
+- hassfest: Optionsschlüssel in Übersetzungen müssen Kleinbuchstaben-Slugs
+  sein → Auswahl für `tycod`/`sub_tycod` mit `label`/`value` direkt in
+  services.yaml (Labels deutsch), damit die Werte genau den API-Werten
+  entsprechen. Vorab per CI auf einem Hilfszweig geprüft (grün).
+
+**Umsetzung:**
+- `operation_create.py` (`OperationCreator`), `logbook.py`, Aktionen in
+  `services.py`/`services.yaml`, Client-Methoden `async_create_operation` /
+  `async_close_operation` (+ `FireOpsNotFoundError` für 404).
+- Config Flow: Schritt `create_token`; Prüfung des zweiten Tokens nur mit
+  `GET /operations/active` (403 = gültig ohne Leserecht). Optionen:
+  Häkchen, Austausch des Tokens, Ausschalten löscht den Token.
+- Schutz: Lock + Sperrfrist (`CreateGuard` im Tracker, übersteht
+  Neuladen), 429 höchstens ein zweiter Versuch (≤ 60 s), Timeout/5xx →
+  Prüfung über aktive Einsätze → „bestätigt“ oder „unklar“ (Sperrfrist
+  trotzdem gesetzt), 401/403 → Reparatur-Hinweis, kein Reauth des
+  Haupteintrags.
+- Gerät „FireOPS“: „Einsatzanlage erlaubt“, „Berechtigung operation:create“
+  (erst nach echter Anlage bekannt), Bereich „Einsatzanlage“ in der
+  Statistik. Diagnose schwärzt auch den zweiten Token.
+- Tests: neue `tests/test_create_operation.py`; Schutznetz
+  `no_unexpected_alarm` in `conftest.py` (jeder unerwartete
+  `POST /operations…` lässt den Test scheitern – stichprobenartig geprüft).
+- Vorgemerktes: Abwesenheit 10 s; `entity_registry_enabled_default=False`
+  nur noch bei SYBOS-ID und den laufend wechselnden Diagnose-Werten;
+  `_async_enable_former_defaults` schaltet von der Integration deaktivierte
+  Entitäten beim Update ein (vom Benutzer deaktivierte bleiben aus);
+  `request_tracker(hass)` ohne Schlüssel (einer für alle Einträge).
+- 146 Tests grün, Abdeckung 99 %.

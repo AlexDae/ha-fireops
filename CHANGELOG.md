@@ -3,6 +3,21 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.6.0] – 2026-12-18
+
+### Neu
+
+- **Einsatzanlage (optional, standardmäßig aus):** Aktionen `fireops.create_operation` und `fireops.close_operation` – Felder wie in der FireOPS-API, im UI-Modus als Formular, Rückgabe von id und Einsatznummer
+  - Freigabe per Häkchen „Einsatzanlage erlauben“ bei der Einrichtung oder in den Optionen, mit **eigenem Token** (nur `operation:create`); der Token wird nur lesend geprüft, Ausschalten löscht ihn
+  - Schutz: keine Entität, nur Admin-Aktionen, Pflichtfelder ohne Standardwert, Prüfung Art/Unterart, eine Anlage gleichzeitig, Sperrfrist 60 s für identische Anlagen, kein Neusenden nach Zeitüberschreitung (stattdessen Prüfung der aktiven Einsätze), höchstens ein zweiter Versuch nach 429, Trockenlauf `simulate`
+  - Logbuch-Einträge und Ereignisse `fireops_operation_created` / `fireops_operation_closed`, Reparatur-Hinweise bei abgelehntem Token, Diagnose-Entitäten „Einsatzanlage erlaubt“ und „Berechtigung operation:create“
+
+### Geändert
+
+- Alle Einsatz- und Fahrzeugwerte sind standardmäßig aktiv (außer SYBOS-ID); früher automatisch deaktivierte werden beim Update eingeschaltet
+- Standard für die Abwesenheit: 10 s (Minimum weiterhin 2 s)
+- Eine Mitschrift (Abstände, Statistik) für alle FireOPS-Einträge statt je Token: auch Neuanlegen mit neuem Token löst kein 429 mehr aus
+
 ## [0.5.2] – 2026-12-18
 
 ### Behoben

@@ -29,9 +29,12 @@ from typing import Any
 import aiohttp
 
 from .const import (
+    CREATE_REQUEST_TIMEOUT,
     DEFAULT_BASE_URL,
     ENDPOINT_ABSENCE,
     ENDPOINT_ACTIVE_OPERATIONS,
+    ENDPOINT_CLOSE_OPERATION,
+    ENDPOINT_CREATE_OPERATION,
     ENDPOINT_EXPORT_EVENTS,
     ENDPOINT_EXPORT_UNITS,
     ENDPOINT_LAST_OPERATIONS,
@@ -82,6 +85,10 @@ class FireOpsUnprocessableError(FireOpsError):
 
 class FireOpsNoFiredepartmentError(FireOpsUnprocessableError):
     """HTTP 422 bei Einsätzen/Fahrzeugen: Team hat keine Feuerwehr zugeordnet."""
+
+
+class FireOpsNotFoundError(FireOpsError):
+    """HTTP 404, z. B. Beenden ohne aktiven Einsatz."""
 
 
 class FireOpsRateLimitError(FireOpsError):
@@ -175,6 +182,36 @@ class FireOpsClient:
     async def async_end_absence(self) -> None:
         """Alle nicht beendeten Abwesenheiten sofort beenden."""
         await self._request("DELETE", ENDPOINT_ABSENCE)
+
+    # ------------------------------------------------------------------
+    # Einsatzanlage (Token mit `operation:create`)
+    #
+    # NIE automatisch wiederholen: Die API kennt keinen Schutz gegen doppelte
+    # Anlage. Wiederholungen entscheidet ausschließlich operation_create.py.
+    # ------------------------------------------------------------------
+
+    async def async_create_operation(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Einsatz anlegen (`POST /operations`). Antwort: id, num_1, message."""
+        data = await self._request(
+            "POST",
+            ENDPOINT_CREATE_OPERATION,
+            json=payload,
+            timeout=CREATE_REQUEST_TIMEOUT.total_seconds(),
+        )
+        return data if isinstance(data, dict) else {}
+
+    async def async_close_operation(
+        self, operation_id: int | None = None, free_time: str | None = None
+    ) -> dict[str, Any]:
+        """Aktiven (ohne id) bzw. bestimmten Einsatz beenden."""
+        path = ENDPOINT_CLOSE_OPERATION
+        if operation_id is not None:
+            path = f"{path}/{operation_id}"
+        payload = {"free_time": free_time} if free_time else None
+        data = await self._request(
+            "POST", path, json=payload, timeout=CREATE_REQUEST_TIMEOUT.total_seconds()
+        )
+        return data if isinstance(data, dict) else {}
 
     # ------------------------------------------------------------------
     # Interna
@@ -318,6 +355,8 @@ class FireOpsClient:
                     if "blocked" in message.lower():
                         raise FireOpsAccountBlockedError(message)
                     raise FireOpsPermissionError(message)
+                if response.status == 404:
+                    raise FireOpsNotFoundError(message)
                 if response.status == 422:
                     raise FireOpsUnprocessableError(message)
                 if response.status == 429:

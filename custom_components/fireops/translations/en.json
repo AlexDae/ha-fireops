@@ -5,10 +5,12 @@
         "title": "Connect FireOPS",
         "description": "How to create the token:\n\n1. Open **[API Tokens]({token_url})** in FireOPS (top right, click your name → **API Tokens**).\n2. Enter a **Token Name**, e.g. `Home Assistant`.\n3. Under **Berechtigungen** (permissions) tick:\n   - `operation:read` – **required**: current and last operations\n   - `event:export` – recommended: address, radio group, alerted units, vehicle positions (only for users with the FireOPS role `admin`, `command` or `edge_device`)\n   - `unit:read` – vehicle status if `event:export` is not possible\n   - `absence:manage` – optional: show and switch your absence\n   - Leave everything else **unticked**.\n4. Click **Anlegen** (create) and **copy the token right away**.\n5. Paste the token below and **Submit**.\n\nIf an optional permission is missing, the integration skips that part and reports it under **Settings → Repairs**.\n\n**Important:** The rate limits apply per FireOPS user account. If another program uses your account for the same data (e.g. an older REST sensor with its own token), both share the limit.",
         "data": {
-          "api_token": "API token"
+          "api_token": "API token",
+          "allow_create": "Allow creating operations"
         },
         "data_description": {
-          "api_token": "The copied token, e.g. `12|AbC…`. It is only stored in Home Assistant."
+          "api_token": "The copied token, e.g. `12|AbC…`. It is only stored in Home Assistant.",
+          "allow_create": "⚠️ Lets automations and scripts create real operations in FireOPS via the action “FireOPS: Create operation” – including push notifications to the crew. Default: off. Requires a separate token in the next step. Can be turned off in the options at any time."
         }
       },
       "reauth_confirm": {
@@ -29,6 +31,16 @@
         },
         "data_description": {
           "api_token": "The copied token, e.g. `12|AbC…`. It is only stored in Home Assistant."
+        }
+      },
+      "create_token": {
+        "title": "Token for creating operations",
+        "description": "Creating operations uses a **separate** token, so the normal token cannot trigger anything and you can block it separately in FireOPS.\n\n1. Open **[API Tokens]({token_url})** in FireOPS.\n2. Token name e.g. `HA_Einsatzanlage`.\n3. Tick **only** `operation:create`.\n4. Click **Anlegen** and copy the token right away.\n5. Paste it here.\n\nThe token is only checked with a read request (**nothing** is created). Whether `operation:create` is really set shows with the first real operation.\n\nTip: test every alarm safely with `simulate: true`.",
+        "data": {
+          "create_token": "Token for creating operations"
+        },
+        "data_description": {
+          "create_token": "Token with operation:create only, e.g. `12|AbC…`. Only stored in Home Assistant."
         }
       }
     },
@@ -56,17 +68,38 @@
           "export_interval": "Polling interval operation details (ÖÖLFV API)",
           "units_interval": "Polling interval vehicles",
           "user_interval": "Polling interval absence (User API)",
-          "absence_duration": "Absence duration when switched on"
+          "absence_duration": "Absence duration when switched on",
+          "allow_create": "Allow creating operations",
+          "create_token": "New token for creating operations (optional)"
         },
         "data_description": {
           "operations_interval": "Active and recent operations – the trigger for automations. Limit: one request per 5 seconds per endpoint. Minimum and default 6 s (with margin).",
           "export_interval": "Address, radio group, alerted units etc. Limit: 12 requests per minute. Minimum and default 6 s.",
           "units_interval": "Status and position of the vehicles (ÖÖLFV API, without event:export from the Operations API). Limit: one request per minute. Minimum and default 62 s.",
           "user_interval": "Your absence. Limit reported by FireOPS: 60 requests per minute. Minimum and default 2 s. Refreshed immediately after your own changes.",
-          "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). The FireOPS API always requires an end."
+          "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). The FireOPS API always requires an end.",
+          "allow_create": "Off = the actions “Create operation” and “Close operation” are refused without contacting FireOPS. Turning it off deletes the stored token.",
+          "create_token": "Only fill in to replace the token."
         },
         "description": "The limits apply per FireOPS user account. If other programs query the same data with the same account (e.g. additional tokens), they share the limit – increase the intervals then."
+      },
+      "create_token": {
+        "title": "Token for creating operations",
+        "description": "Creating operations uses a **separate** token, so the normal token cannot trigger anything and you can block it separately in FireOPS.\n\n1. Open **[API Tokens]({token_url})** in FireOPS.\n2. Token name e.g. `HA_Einsatzanlage`.\n3. Tick **only** `operation:create`.\n4. Click **Anlegen** and copy the token right away.\n5. Paste it here.\n\nThe token is only checked with a read request (**nothing** is created). Whether `operation:create` is really set shows with the first real operation.\n\nTip: test every alarm safely with `simulate: true`.",
+        "data": {
+          "create_token": "Token for creating operations"
+        },
+        "data_description": {
+          "create_token": "Token with operation:create only, e.g. `12|AbC…`. Only stored in Home Assistant."
+        }
       }
+    },
+    "error": {
+      "invalid_auth": "The token is invalid.",
+      "account_blocked": "The FireOPS user account is blocked.",
+      "rate_limited": "Too many requests. Please wait a few seconds and try again.",
+      "cannot_connect": "Cannot connect to FireOPS.",
+      "unknown": "Unexpected error. See the Home Assistant log."
     }
   },
   "device": {
@@ -99,6 +132,13 @@
         "state": {
           "on": "Granted",
           "off": "Missing"
+        }
+      },
+      "create_allowed": {
+        "name": "Creating operations allowed",
+        "state": {
+          "on": "Allowed",
+          "off": "Off"
         }
       }
     },
@@ -329,6 +369,36 @@
     },
     "rate_limited_unknown": {
       "message": "Too many requests to FireOPS. Try again later."
+    },
+    "create_not_allowed": {
+      "message": "Creating operations is not allowed for this entry (options: “Allow creating operations”)."
+    },
+    "invalid_sub_tycod": {
+      "message": "Subtype {sub_tycod} does not match operation type {tycod}. Allowed: {allowed}."
+    },
+    "duplicate_blocked": {
+      "message": "An identical request was just sent. Protection against double alarms: blocked for {seconds} s."
+    },
+    "create_rate_limited": {
+      "message": "FireOPS reports too many requests (max. 5 per minute). Nothing was created."
+    },
+    "create_rejected": {
+      "message": "FireOPS rejected the request: {message}"
+    },
+    "create_unclear": {
+      "message": "Outcome unclear ({message}). The operation was not found among the active operations. Please check in FireOPS – do NOT simply trigger again."
+    },
+    "create_permission_missing": {
+      "message": "The token for creating operations lacks the permission operation:create."
+    },
+    "create_token_rejected": {
+      "message": "FireOPS rejected the token for creating operations."
+    },
+    "close_not_found": {
+      "message": "No matching active operation to close."
+    },
+    "free_time_future": {
+      "message": "The end time may be at most 10 minutes in the future."
     }
   },
   "issues": {
@@ -343,6 +413,14 @@
     "missing_absence_manage": {
       "title": "FireOPS: absence unavailable",
       "description": "The API token lacks the permission `absence:manage`, so the device “Absence” is not created. Add the permission in FireOPS, then reload the integration or enter the token again under “Reconfigure”."
+    },
+    "create_token_rejected": {
+      "title": "Token for creating operations rejected",
+      "description": "FireOPS rejected the token for creating operations (deleted or invalid). Operations cannot be created. Enter a new token in the options."
+    },
+    "create_permission_missing": {
+      "title": "Creating operations: permission missing",
+      "description": "The token for creating operations lacks `operation:create`. Set the permission under API Tokens in FireOPS or create a new token and enter it in the options."
     }
   },
   "services": {
@@ -371,6 +449,121 @@
         "config_entry_id": {
           "name": "FireOPS entry",
           "description": "Entry whose token has absence:manage."
+        }
+      }
+    },
+    "create_operation": {
+      "name": "Create operation",
+      "description": "⚠️ Creates a real operation in FireOPS and may alert the crew. Only with “Allow creating operations”. With “Test only” nothing is sent. Identical requests within 60 seconds are refused.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS entry",
+          "description": "Entry with creating operations allowed."
+        },
+        "tycod": {
+          "name": "Operation type",
+          "description": "tycod as in the FireOPS API."
+        },
+        "sub_tycod": {
+          "name": "Subtype",
+          "description": "sub_tycod; must match the operation type."
+        },
+        "publish": {
+          "name": "Publish in the app",
+          "description": "publish"
+        },
+        "full_chain": {
+          "name": "Full alarm chain",
+          "description": "full_chain"
+        },
+        "send_notification": {
+          "name": "Send push notification",
+          "description": "send_notification – notifies the group “Einsätze” or “Probealarme” depending on the type."
+        },
+        "alarm_level": {
+          "name": "Alarm level",
+          "description": "0–3. ⚠️ From 2 FireOPS escalates automatically to BFK and AFK."
+        },
+        "alarm_text": {
+          "name": "Alarm text",
+          "description": "Free text, max. 255 characters. Templates allowed."
+        },
+        "talk_group": {
+          "name": "Radio group",
+          "description": "e.g. FW-GM-HAUPT"
+        },
+        "notify_by_type": {
+          "name": "Notify default group",
+          "description": "notify_by_type. Off = only the given notification groups."
+        },
+        "notification_groups": {
+          "name": "Notification groups",
+          "description": "Group names from the team settings, e.g. kommando."
+        },
+        "address_street": {
+          "name": "Street",
+          "description": "Without it FireOPS uses the fire department's address."
+        },
+        "address_street_number": {
+          "name": "House number",
+          "description": "House number of the location."
+        },
+        "address_postal_code": {
+          "name": "Postal code",
+          "description": "Postal code of the location."
+        },
+        "address_postal_name": {
+          "name": "Town",
+          "description": "Town of the location."
+        },
+        "latitude": {
+          "name": "Latitude",
+          "description": "Without it FireOPS uses the fire department's coordinates."
+        },
+        "longitude": {
+          "name": "Longitude",
+          "description": "Longitude of the location."
+        },
+        "caller_name": {
+          "name": "Caller name",
+          "description": "Only visible to the command."
+        },
+        "caller_number": {
+          "name": "Caller number",
+          "description": "Only visible to the command."
+        },
+        "simulate": {
+          "name": "Test only (send nothing)",
+          "description": "Checks everything and returns the request without sending it to FireOPS."
+        }
+      },
+      "sections": {
+        "notification": {
+          "name": "Notification"
+        },
+        "location": {
+          "name": "Location"
+        },
+        "caller": {
+          "name": "Caller"
+        }
+      }
+    },
+    "close_operation": {
+      "name": "Close operation",
+      "description": "Closes the active operation or an operation created via the API. Only with “Allow creating operations”.",
+      "fields": {
+        "config_entry_id": {
+          "name": "FireOPS entry",
+          "description": "Entry with creating operations allowed."
+        },
+        "id": {
+          "name": "Operation ID",
+          "description": "Optional: id from the response of “Create operation”. Without = active operation."
+        },
+        "free_time": {
+          "name": "End time",
+          "description": "Optional, at most 10 minutes in the future. Without = now."
         }
       }
     }

@@ -9,8 +9,8 @@ rules:
   appropriate-polling:
     status: done
     comment: >-
-      Standard = Rate Limit + ~10 % Reserve (6 s / 6 s / Fahrzeuge 62 s /
-      2 s). Auf Wunsch des Besitzers je Bereich in den Optionen einstellbar (Abweichung von
+      Standard = Rate Limit + ~10 % Reserve (6 s / 6 s / Fahrzeuge 62 s;
+      Abwesenheit 10 s). Auf Wunsch des Besitzers je Bereich in den Optionen einstellbar (Abweichung von
       der Core-Regel, siehe docs/HA-BEST-PRACTICES.md).
   brands: done
   common-modules: done
@@ -77,7 +77,12 @@ rules:
   dynamic-devices: done
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: done
+  entity-disabled-by-default:
+    status: done
+    comment: >-
+      Seit 0.6.0 auf Wunsch des Besitzers alle Einsatz- und Fahrzeugwerte
+      aktiv (Abweichung, siehe docs/HA-BEST-PRACTICES.md); SYBOS-ID und
+      laufend wechselnde Diagnose-Werte bleiben aus.
   entity-translations: done
   exception-translations: done
   icon-translations: done
