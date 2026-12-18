@@ -49,7 +49,7 @@ from .coordinator import (
     delete_permission_issues,
 )
 from .services import async_setup_services
-from .tracking import RequestTracker, forget_request_tracker, request_tracker
+from .tracking import RequestTracker, request_tracker
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -111,7 +111,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) ->
 
 async def async_setup_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> bool:
     """Config Entry einrichten."""
-    tracker = request_tracker(hass, entry.entry_id)
+    tracker = request_tracker(hass, entry.unique_id or entry.entry_id)
     client = FireOpsClient(
         async_get_clientsession(hass), entry.data[CONF_API_TOKEN], tracker=tracker
     )
@@ -158,9 +158,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FireOpsConfigEntry) -> None:
-    """Beim Löschen auch die Reparatur-Hinweise und die Mitschrift entfernen."""
+    """Beim Löschen auch die Reparatur-Hinweise entfernen.
+
+    Die Mitschrift (`RequestTracker`) bleibt bis zum HA-Neustart erhalten:
+    Wird derselbe Token gleich wieder eingerichtet, kennt sie die Abstände.
+    """
     delete_permission_issues(hass, entry)
-    forget_request_tracker(hass, entry.entry_id)
 
 
 async def async_remove_config_entry_device(

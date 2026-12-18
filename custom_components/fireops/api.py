@@ -40,6 +40,7 @@ from .const import (
     LOGGER,
     MAX_RETRY_AFTER,
     REQUEST_TIMEOUT,
+    RETRY_AFTER_MARGIN,
 )
 from .tracking import (
     STATUS_ACCOUNT_BLOCKED,
@@ -222,8 +223,9 @@ class FireOpsClient:
         except FireOpsRateLimitError as err:
             if err.retry_after is None or err.retry_after > MAX_RETRY_AFTER:
                 raise
-            LOGGER.debug("Rate Limit auf %s, warte %s s", path, err.retry_after)
-            await asyncio.sleep(err.retry_after)
+            wait = err.retry_after + RETRY_AFTER_MARGIN
+            LOGGER.debug("Rate Limit auf %s, warte %s s", path, wait)
+            await asyncio.sleep(wait)
             return await self._request("GET", path, timeout=timeout)
 
     async def _request(
@@ -292,10 +294,20 @@ class FireOpsClient:
                 json=json,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as response:
+                elapsed = monotonic() - start
                 if self._tracker is not None:
-                    self._tracker.response_received(
-                        path, monotonic() - start, response.headers
-                    )
+                    self._tracker.response_received(path, elapsed, response.headers)
+                # Nur Status und Rate-Limit-Header – nie Token oder Inhalte.
+                LOGGER.debug(
+                    "%s %s -> %s in %.2f s (Limit %s, verbleibend %s, Retry-After %s)",
+                    method,
+                    path,
+                    response.status,
+                    elapsed,
+                    response.headers.get("X-RateLimit-Limit"),
+                    response.headers.get("X-RateLimit-Remaining"),
+                    response.headers.get("Retry-After"),
+                )
                 if response.status in (200, 201):
                     return await response.json(content_type=None)
 

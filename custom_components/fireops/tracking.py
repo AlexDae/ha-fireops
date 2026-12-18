@@ -1,14 +1,16 @@
-"""Mitschrift je Eintrag: Abstände zwischen Anfragen und Statistik je API.
+"""Mitschrift je Token: Abstände zwischen Anfragen und Statistik je API.
 
 Der `RequestTracker` lebt in `hass.data` und übersteht damit ein Neuladen
-des Eintrags (Optionen speichern, Entität einschalten …), nicht aber einen
-Neustart von Home Assistant. Er erfüllt drei Aufgaben:
+des Eintrags (Optionen speichern, Entität einschalten …) und auch Löschen
+und Neuanlegen mit demselben Token, nicht aber einen Neustart von Home
+Assistant. Er erfüllt drei Aufgaben:
 
 1. **Mindestabstand je Endpunkt** (`ENDPOINT_MIN_SPACING`): Der Client fragt
    einen Endpunkt nie öfter, als FireOPS es erlaubt. Kurze Wartezeiten
    (≤ `MAX_RETRY_AFTER`) wartet er ab, bei längeren meldet er selbst ein
    Rate Limit, ohne den Server zu fragen.
-2. **Statistik je API** (Operations, ÖÖLFV, User) für das Gerät „FireOPS“:
+2. **Statistik je Bereich** (Operations-Einsätze, ÖÖLFV-Einsätze,
+   Fahrzeuge aus beiden APIs, User API) für das Gerät „FireOPS“:
    Anfragen, Fehler, Rate-Limit-Treffer, Antwortzeit, letzter Fehler,
    verbleibende Anfragen laut `X-RateLimit-Remaining`.
 3. **Letzte Fahrzeugdaten** (`units`), damit nach einem Neuladen nicht sofort
@@ -28,7 +30,7 @@ from typing import Any
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
-from .const import ALL_APIS, API_PREFIXES, DOMAIN, ENDPOINT_MIN_SPACING
+from .const import ALL_APIS, API_PATHS, API_PREFIXES, DOMAIN, ENDPOINT_MIN_SPACING
 
 # Zustände des Sensors „Status“ je API.
 STATUS_OK = "ok"
@@ -87,7 +89,7 @@ class UnitsMemory:
 
 @dataclass
 class RequestTracker:
-    """Abstände, Statistik und Fahrzeug-Gedächtnis eines Eintrags."""
+    """Abstände, Statistik und Fahrzeug-Gedächtnis eines Tokens."""
 
     last_request: dict[str, datetime] = field(default_factory=dict)
     stats: dict[str, ApiStats] = field(
@@ -111,6 +113,8 @@ class RequestTracker:
 
     def stats_for(self, path: str) -> ApiStats | None:
         """Statistik der API, zu der `path` gehört."""
+        if api := API_PATHS.get(path):
+            return self.stats[api]
         for prefix, api in API_PREFIXES.items():
             if path.startswith(prefix):
                 return self.stats[api]
@@ -186,12 +190,12 @@ def _int_header(headers: Any, name: str) -> int | None:
         return None
 
 
-def request_tracker(hass: HomeAssistant, entry_id: str) -> RequestTracker:
-    """Tracker dieses Eintrags (wird beim ersten Zugriff angelegt)."""
+def request_tracker(hass: HomeAssistant, key: str) -> RequestTracker:
+    """Tracker je Token (Schlüssel = unique_id des Eintrags = Hash des Tokens).
+
+    Je Token statt je Eintrag: Wird der Eintrag gelöscht und mit demselben
+    Token neu angelegt, kennt der neue die Abstände des alten. Die Rate Limits
+    gelten laut FireOPS ohnehin je Benutzer-Account, nicht je Eintrag.
+    """
     store: dict[str, RequestTracker] = hass.data.setdefault(f"{DOMAIN}_tracker", {})
-    return store.setdefault(entry_id, RequestTracker())
-
-
-def forget_request_tracker(hass: HomeAssistant, entry_id: str) -> None:
-    """Tracker löschen (Eintrag wurde entfernt)."""
-    hass.data.get(f"{DOMAIN}_tracker", {}).pop(entry_id, None)
+    return store.setdefault(key, RequestTracker())

@@ -324,8 +324,8 @@ async def test_rate_limit_keeps_data_and_uses_retry_after(
     assert len(calls(aioclient_mock, ACTIVE_URL)) == 1
     assert state(hass, ACTIVE) == STATE_OFF
     assert state(hass, "sensor.fireops_operations_api_status") == "ok"
-    # Wieder das normale Intervall (5 s).
-    assert mock_entry.runtime_data.operations.update_interval.total_seconds() == 5
+    # Wieder das normale Intervall (6 s).
+    assert mock_entry.runtime_data.operations.update_interval.total_seconds() == 6
 
 
 async def test_rate_limit_too_long_makes_unavailable(

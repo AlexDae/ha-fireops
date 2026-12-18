@@ -3,32 +3,32 @@
     "step": {
       "user": {
         "title": "FireOPS verbinden",
-        "description": "Lege unter {token_url} einen persönlichen API-Token an und füge ihn hier ein. Fehlende optionale Permissions meldet die Integration später als Reparatur-Hinweis.",
+        "description": "So legst du den Token an:\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen (oben rechts auf deinen Namen → **API Tokens**).\n2. Unter **Token Name** einen Namen eintragen, z. B. `Home Assistant`.\n3. Unter **Berechtigungen** diese Häkchen setzen:\n   - `operation:read` – **Pflicht**: aktuelle und letzte Einsätze\n   - `event:export` – empfohlen: Adresse, Funkgruppe, alarmierte Einheiten, Fahrzeugpositionen (nur für Benutzer mit der FireOPS-Rolle `admin`, `command` oder `edge_device`)\n   - `unit:read` – Fahrzeugstatus, falls `event:export` nicht möglich ist\n   - `absence:manage` – optional: deine Abwesenheit anzeigen und schalten\n   - Alles andere **nicht** anhaken.\n4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.\n5. Token unten einfügen und **Absenden**.\n\nFehlt eine optionale Berechtigung, lässt die Integration den Teil weg und meldet es unter **Einstellungen → Reparaturen**.\n\n**Wichtig:** Die Abfrage-Limits gelten pro FireOPS-Benutzer-Account. Nutzt ein anderes Programm mit deinem Account dieselben Daten (z. B. ein älterer REST-Sensor mit eigenem Token), teilen sich beide das Limit.",
         "data": {
           "api_token": "API-Token"
         },
         "data_description": {
-          "api_token": "Persönlicher API-Token. Pflicht: operation:read. Optional: unit:read (Fahrzeuge), event:export (ÖÖLFV-Details und Fahrzeugpositionen), absence:manage (Abwesenheit)."
+          "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert."
         }
       },
       "reauth_confirm": {
         "title": "FireOPS-Token erneuern",
-        "description": "FireOPS hat den gespeicherten Token abgelehnt. Bis ein neuer eingetragen ist, werden keine Anfragen mehr gestellt. Lege unter {token_url} einen neuen Token an.",
+        "description": "FireOPS hat den gespeicherten Token abgelehnt (gelöscht oder ungültig). Bis ein neuer eingetragen ist, werden keine Anfragen mehr gestellt.\n\nSo legst du den Token an:\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen (oben rechts auf deinen Namen → **API Tokens**).\n2. Unter **Token Name** einen Namen eintragen, z. B. `Home Assistant`.\n3. Unter **Berechtigungen** diese Häkchen setzen:\n   - `operation:read` – **Pflicht**: aktuelle und letzte Einsätze\n   - `event:export` – empfohlen: Adresse, Funkgruppe, alarmierte Einheiten, Fahrzeugpositionen (nur für Benutzer mit der FireOPS-Rolle `admin`, `command` oder `edge_device`)\n   - `unit:read` – Fahrzeugstatus, falls `event:export` nicht möglich ist\n   - `absence:manage` – optional: deine Abwesenheit anzeigen und schalten\n   - Alles andere **nicht** anhaken.\n4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.\n5. Token unten einfügen und **Absenden**.\n\nFehlt eine optionale Berechtigung, lässt die Integration den Teil weg und meldet es unter **Einstellungen → Reparaturen**.\n\n**Wichtig:** Die Abfrage-Limits gelten pro FireOPS-Benutzer-Account. Nutzt ein anderes Programm mit deinem Account dieselben Daten (z. B. ein älterer REST-Sensor mit eigenem Token), teilen sich beide das Limit.",
         "data": {
           "api_token": "API-Token"
         },
         "data_description": {
-          "api_token": "Persönlicher API-Token. Pflicht: operation:read. Optional: unit:read (Fahrzeuge), event:export (ÖÖLFV-Details und Fahrzeugpositionen), absence:manage (Abwesenheit)."
+          "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert."
         }
       },
       "reconfigure": {
         "title": "FireOPS-Token ändern",
-        "description": "Neuen Token eintragen, z. B. nachdem du unter {token_url} die Permissions geändert hast.",
+        "description": "Neuen Token eintragen, z. B. weil du die Berechtigungen ändern möchtest. Hast du nur am bestehenden Token Häkchen geändert, reicht **⋮ → Neu laden**.\n\nSo legst du den Token an:\n\n1. **[API Tokens]({token_url})** in FireOPS öffnen (oben rechts auf deinen Namen → **API Tokens**).\n2. Unter **Token Name** einen Namen eintragen, z. B. `Home Assistant`.\n3. Unter **Berechtigungen** diese Häkchen setzen:\n   - `operation:read` – **Pflicht**: aktuelle und letzte Einsätze\n   - `event:export` – empfohlen: Adresse, Funkgruppe, alarmierte Einheiten, Fahrzeugpositionen (nur für Benutzer mit der FireOPS-Rolle `admin`, `command` oder `edge_device`)\n   - `unit:read` – Fahrzeugstatus, falls `event:export` nicht möglich ist\n   - `absence:manage` – optional: deine Abwesenheit anzeigen und schalten\n   - Alles andere **nicht** anhaken.\n4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.\n5. Token unten einfügen und **Absenden**.\n\nFehlt eine optionale Berechtigung, lässt die Integration den Teil weg und meldet es unter **Einstellungen → Reparaturen**.\n\n**Wichtig:** Die Abfrage-Limits gelten pro FireOPS-Benutzer-Account. Nutzt ein anderes Programm mit deinem Account dieselben Daten (z. B. ein älterer REST-Sensor mit eigenem Token), teilen sich beide das Limit.",
         "data": {
           "api_token": "API-Token"
         },
         "data_description": {
-          "api_token": "Persönlicher API-Token. Pflicht: operation:read. Optional: unit:read (Fahrzeuge), event:export (ÖÖLFV-Details und Fahrzeugpositionen), absence:manage (Abwesenheit)."
+          "api_token": "Der kopierte Token, z. B. `12|AbC…`. Er wird nur in Home Assistant gespeichert."
         }
       }
     },
@@ -52,17 +52,20 @@
       "init": {
         "title": "FireOPS-Optionen",
         "data": {
-          "operations_interval": "Abfrage-Intervall Operations API",
-          "export_interval": "Abfrage-Intervall ÖÖLFV-API",
-          "user_interval": "Abfrage-Intervall User API",
+          "operations_interval": "Abfrage-Intervall Einsätze (Operations API)",
+          "export_interval": "Abfrage-Intervall Einsatzdetails (ÖÖLFV-API)",
+          "units_interval": "Abfrage-Intervall Fahrzeuge",
+          "user_interval": "Abfrage-Intervall Abwesenheit (User API)",
           "absence_duration": "Dauer beim Einschalten der Abwesenheit"
         },
         "data_description": {
-          "operations_interval": "Aktive und letzte Einsätze. Limit: je 1 Anfrage pro 5 Sekunden – kürzer geht nicht. Standard 5 s.",
-          "export_interval": "Einsatzdetails aus der ÖÖLFV-API. Limit: 12 Anfragen pro Minute (5 s). Standard 5 s. Fahrzeuge werden wie die Quell-API abgefragt, aber höchstens 1× pro Minute (Limit).",
-          "user_interval": "Abwesenheit. Limit: 100 Anfragen pro Minute. Standard 1 s.",
+          "operations_interval": "Aktive und letzte Einsätze – der Auslöser für Automationen. Limit: 1 Anfrage pro 5 Sekunden je Endpunkt. Minimum und Standard 6 s (mit Reserve).",
+          "export_interval": "Adresse, Funkgruppe, alarmierte Einheiten usw. Limit: 12 Anfragen pro Minute. Minimum und Standard 6 s.",
+          "units_interval": "Status und Position der Fahrzeuge (ÖÖLFV-API, ohne event:export aus der Operations API). Limit: 1 Anfrage pro Minute. Minimum und Standard 62 s.",
+          "user_interval": "Eigene Abwesenheit. Limit laut FireOPS: 60 Anfragen pro Minute. Minimum und Standard 2 s. Nach eigenen Änderungen wird sofort abgefragt.",
           "absence_duration": "Der Schalter „Abwesenheit“ setzt beim Einschalten eine Abwesenheit ab sofort für diese Anzahl Stunden (max. 720 = 30 Tage). Die FireOPS-API verlangt immer ein Ende."
-        }
+        },
+        "description": "Die Limits gelten pro FireOPS-Benutzer-Account. Fragen andere Programme mit demselben Account dieselben Daten ab (z. B. weitere Tokens), teilen sie sich das Limit – dann die Intervalle erhöhen."
       }
     }
   },

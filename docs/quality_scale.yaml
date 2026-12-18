@@ -9,8 +9,8 @@ rules:
   appropriate-polling:
     status: done
     comment: >-
-      Standard = Rate Limit je API (5 s / 5 s / Fahrzeuge 60 s / 1 s). Auf
-      Wunsch des Besitzers je API in den Optionen einstellbar (Abweichung von
+      Standard = Rate Limit + ~10 % Reserve (6 s / 6 s / Fahrzeuge 62 s /
+      2 s). Auf Wunsch des Besitzers je Bereich in den Optionen einstellbar (Abweichung von
       der Core-Regel, siehe docs/HA-BEST-PRACTICES.md).
   brands: done
   common-modules: done

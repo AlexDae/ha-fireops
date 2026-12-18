@@ -9,8 +9,8 @@
   der Einrichtung würde sonst ans Limit stoßen.
 - **Erneut authentifizieren:** startet, wenn der Token abgelehnt wird.
 - **Neu konfigurieren:** Token austauschen.
-- **Optionen:** Abfrage-Intervall je API (Operations, ÖÖLFV, User; Standard
-  = so schnell wie die Rate Limits erlauben), Dauer der Abwesenheit beim
+- **Optionen:** Abfrage-Intervall je Bereich (Einsätze, Einsatzdetails,
+  Fahrzeuge, Abwesenheit; Standard = Rate Limit plus Reserve), Dauer der Abwesenheit beim
   Einschalten. Speichern lädt den Eintrag neu (`OptionsFlowWithReload`).
   Bewusste Abweichung von der HA-Regel „appropriate-polling“ (Intervall ist
   keine Option): ausdrücklicher Wunsch des Besitzers, siehe
@@ -58,22 +58,14 @@ from .api import (
 )
 from .const import (
     CONF_ABSENCE_DURATION,
-    CONF_EXPORT_INTERVAL,
-    CONF_OPERATIONS_INTERVAL,
-    CONF_USER_INTERVAL,
     DEFAULT_ABSENCE_DURATION,
-    DEFAULT_EXPORT_INTERVAL,
-    DEFAULT_OPERATIONS_INTERVAL,
-    DEFAULT_USER_INTERVAL,
     DOMAIN,
     INTEGRATION_NAME,
+    INTERVALS,
     LOGGER,
     MAX_ABSENCE_DURATION,
     MAX_INTERVAL,
     MIN_ABSENCE_DURATION,
-    MIN_EXPORT_INTERVAL,
-    MIN_OPERATIONS_INTERVAL,
-    MIN_USER_INTERVAL,
     TOKEN_URL,
 )
 
@@ -81,10 +73,8 @@ if TYPE_CHECKING:
     from . import FireOpsConfigEntry
 
 # Intervall-Optionen: (Schlüssel, Standard, Minimum laut Rate Limit).
-INTERVAL_OPTIONS: tuple[tuple[str, int, int], ...] = (
-    (CONF_OPERATIONS_INTERVAL, DEFAULT_OPERATIONS_INTERVAL, MIN_OPERATIONS_INTERVAL),
-    (CONF_EXPORT_INTERVAL, DEFAULT_EXPORT_INTERVAL, MIN_EXPORT_INTERVAL),
-    (CONF_USER_INTERVAL, DEFAULT_USER_INTERVAL, MIN_USER_INTERVAL),
+INTERVAL_OPTIONS: tuple[tuple[str, int, int], ...] = tuple(
+    (key, default, minimum) for key, (default, minimum) in INTERVALS.items()
 )
 
 TOKEN_SCHEMA = vol.Schema(

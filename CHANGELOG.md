@@ -3,6 +3,25 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.5.1] – 2026-12-18
+
+### Behoben
+
+- Weiterhin „Too many requests“: Die Abstände lagen exakt auf dem Rate Limit; durch die Planung auf ganze Sekunden und schwankende Laufzeiten kamen Anfragen minimal zu früh an. Jetzt etwa 10 % Reserve (Einsätze und Einsatzdetails 6 s, Fahrzeuge 62 s, Abwesenheit 2 s) und 1 s Reserve nach `Retry-After`; `Retry-After: 0` führt nicht mehr zu 60 s Pause
+- Die User API erlaubt laut Header nur 60 (nicht 100) Anfragen pro Minute – Abwesenheit daher mindestens 2 s
+- Löschen und Neuanlegen des Eintrags mit demselben Token löste ein 429 bei den Fahrzeugen aus; die Mitschrift gilt jetzt je Token
+
+### Neu
+
+- Eigene Option **Abfrage-Intervall Fahrzeuge**
+- Gerät „FireOPS“: Fahrzeuge als eigener Bereich (Status, Fehler, Rate-Limit-Treffer … getrennt von den ÖÖLFV-Einsätzen)
+- Einrichtungsdialog mit **Schritt-für-Schritt-Anleitung** für den Token (welche Berechtigungen anhaken), Hinweis auf das Limit pro Account
+- Debug-Log je Anfrage mit Status, Dauer und Rate-Limit-Headern
+
+### Geändert
+
+- Gespeicherte Intervalle unter dem neuen Minimum werden angehoben
+
 ## [0.5.0] – 2026-12-18
 
 ### Neu

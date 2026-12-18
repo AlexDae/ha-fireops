@@ -515,3 +515,43 @@ developers.home-assistant.io ist aus der Sitzung gesperrt):
 - Doku: README (Optionen, Rate-Limit-Verhalten, Gerät „FireOPS“,
   Datenschutz/Datenbank, Fehlersuche), ARCHITEKTUR, ENTWICKLUNG,
   HA-BEST-PRACTICES, quality_scale.yaml, CHANGELOG.
+
+## 2026-12-18 10:45 – 0.5.1: Reserve bei den Abständen, Fahrzeug-Intervall, Anleitung im Dialog
+
+**Meldung des Besitzers:** Trotz 0.5.0 weiterhin „Too many requests“. Er
+vermutete ein Limit pro Token und fragte, ob drei Tokens nötig sind.
+
+**Analyse** (Diagnose des Eintrags über HA-MCP gelesen, nur lesend, ohne
+Token):
+- In gut 3 Minuten: Operations 45 Anfragen / 13 × 429, ÖÖLFV 33 / 8,
+  User 124 / 4; Fahrzeuge seit dem Start nie erfolgreich.
+- Header `X-RateLimit-Limit`: Operations 1, ÖÖLFV 12, **User 60** (Doku: 100).
+- Laut OpenAPI gelten die Limits **pro Benutzer-Account, nicht pro Token**
+  und je Endpunkt. Mehrere Tokens desselben Accounts helfen also nicht.
+- Ursache 1: Mindestabstand exakt auf dem Limit (5,0 s). HA plant
+  Coordinator-Abfragen auf ganze Sekunden, Laufzeiten schwanken → Anfragen
+  kommen minimal zu früh an.
+- Ursache 2: Der Eintrag wurde gelöscht und neu angelegt; der Tracker war
+  je Eintrag und damit leer → Fahrzeuge sofort 429.
+- Ursache 3 (wahrscheinlich): Der Screenshot der FireOPS-Tokenseite zeigt
+  weitere Tokens desselben Accounts, die laufend benutzt werden („vor 2
+  Sekunden“, „vor 10 Sekunden“, „vor 1 Minute“). Da das Limit pro Account
+  gilt, konkurrieren sie mit der Integration. Dem Besitzer gemeldet.
+
+**Umsetzung:**
+- Abstände mit ~10 % Reserve (5,5 s / 61 s / 1,1 s), Standard = Minimum:
+  Einsätze 6 s, Einsatzdetails 6 s, Fahrzeuge 62 s, Abwesenheit 2 s.
+  Gespeicherte kleinere Werte werden beim Lesen angehoben.
+- Eigene Option `units_interval` (Wunsch des Besitzers: keine separate
+  Einstellung gefunden).
+- `Retry-After` + 1 s (Client-Retry und Coordinator); `Retry-After: 0` gilt
+  jetzt als Angabe statt „keine Angabe“.
+- Tracker je Token (`entry.unique_id`) statt je Eintrag; beim Löschen
+  bleibt er bis zum HA-Neustart.
+- Statistik: Bereich „Fahrzeuge“ (beide Fahrzeug-Endpunkte) getrennt.
+- Debug-Log je Antwort mit Status, Dauer, Rate-Limit-Headern.
+- Einrichtungs-, Reauth- und Neu-konfigurieren-Dialog: Schritt-für-Schritt-
+  Anleitung (Pfad in FireOPS, welche Häkchen, Rolle für `event:export`,
+  Hinweis auf das Limit pro Account). README-Abschnitt entsprechend.
+- Tests angepasst und ergänzt (Anheben alter Werte, Neuanlegen ohne 429).
+  104 Tests grün.

@@ -57,7 +57,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
 | 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
 
-## Regeln der Quality Scale und Stand dieser Integration (Version 0.5.0)
+## Regeln der Quality Scale und Stand dieser Integration (Version 0.5.1)
 
 ✅ erfüllt · ⚠️ teilweise · ❌ offen · ➖ trifft nicht zu
 
@@ -66,7 +66,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | Regel | Bedeutung | Stand |
 |---|---|---|
 | `action-setup` | Aktionen in `async_setup` registrieren | ✅ |
-| `appropriate-polling` | sinnvolles Abfrage-Intervall | ⚠️ Standard = Rate Limit je API (5 s / 5 s / 60 s / 1 s), aber auf Wunsch des Besitzers je API einstellbar (siehe Abweichungen) |
+| `appropriate-polling` | sinnvolles Abfrage-Intervall | ⚠️ Standard = Rate Limit + ~10 % Reserve (6 s / 6 s / 62 s / 2 s), auf Wunsch des Besitzers je Bereich einstellbar (siehe Abweichungen) |
 | `brands` | Branding vorhanden | ✅ `brand/` |
 | `common-modules` | Gemeinsames in eigenen Modulen | ✅ `coordinator.py`, `entity.py` |
 | `config-flow` | Einrichtung über die UI, mit `data_description` | ✅ |
@@ -137,7 +137,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 
 | Regel | Stand |
 |---|---|
-| Kein Abfrage-Intervall in den Optionen | ❌ bewusst: drei Optionen (Operations, ÖÖLFV, User API), ausdrücklicher Wunsch des Besitzers (0.5.0). Begrenzung: Minimum = Rate Limit, Maximum 600 s, Werte darunter werden angehoben; der Client hält zusätzlich je Endpunkt den Mindestabstand ein. Standard = schnellstmöglich |
+| Kein Abfrage-Intervall in den Optionen | ❌ bewusst: vier Optionen (Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit), ausdrücklicher Wunsch des Besitzers (0.5.0/0.5.1). Begrenzung: Minimum = Rate Limit, Maximum 600 s, Werte darunter werden angehoben; der Client hält zusätzlich je Endpunkt den Mindestabstand ein. Standard = Rate Limit + Reserve |
 | `entity-unavailable` bei HTTP 429 | ⚠️ bewusst: Bei einem Rate Limit ist der Dienst nicht „offline“ – er bittet nur um eine Pause. Die Entitäten zeigen dann die letzten Werte weiter, **höchstens 5 Minuten** (bzw. 3 Intervalle) alt, und der Sensor „Datenstand …“ am Gerät „FireOPS“ zeigt ehrlich, wie alt sie sind. Danach „nicht verfügbar“. Wunsch des Besitzers (0.5.0) |
 | API-Code in eigener PyPI-Bibliothek | ➖ bewusst nicht – private Integration, keine Veröffentlichung geplant |
 

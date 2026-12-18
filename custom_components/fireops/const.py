@@ -57,47 +57,67 @@ PERMISSION_ABSENCE_MANAGE: Final = "absence_manage"
 # | User API       | /user/absence                   | 100 / Minute     |
 CONF_OPERATIONS_INTERVAL: Final = "operations_interval"
 CONF_EXPORT_INTERVAL: Final = "export_interval"
+CONF_UNITS_INTERVAL: Final = "units_interval"
 CONF_USER_INTERVAL: Final = "user_interval"
 
-# (Option, Standard, Minimum) je API. Maximum für alle: MAX_INTERVAL.
-DEFAULT_OPERATIONS_INTERVAL: Final = 5
-MIN_OPERATIONS_INTERVAL: Final = 5
-DEFAULT_EXPORT_INTERVAL: Final = 5
-MIN_EXPORT_INTERVAL: Final = 5
-DEFAULT_USER_INTERVAL: Final = 1
-MIN_USER_INTERVAL: Final = 1
+# Standard = Minimum = Rate Limit plus Sicherheitsabstand (~10 %, auf ganze
+# Sekunden). Ohne Reserve kamen Anfragen durch die Planung von Home Assistant
+# (ganze Sekunden) und schwankende Laufzeiten öfter minimal zu früh an (0.5.0).
+# Die User API meldet im Header `X-RateLimit-Limit: 60` (Doku: 100) – daher 2 s.
+DEFAULT_OPERATIONS_INTERVAL: Final = 6
+MIN_OPERATIONS_INTERVAL: Final = 6
+DEFAULT_EXPORT_INTERVAL: Final = 6
+MIN_EXPORT_INTERVAL: Final = 6
+DEFAULT_UNITS_INTERVAL: Final = 62
+MIN_UNITS_INTERVAL: Final = 62
+DEFAULT_USER_INTERVAL: Final = 2
+MIN_USER_INTERVAL: Final = 2
 MAX_INTERVAL: Final = 600
+
+# Option -> (Standard, Minimum). Gespeicherte Werte unter dem Minimum (z. B.
+# aus 0.5.0 mit 5 s) werden beim Lesen angehoben.
+INTERVALS: Final[dict[str, tuple[int, int]]] = {
+    CONF_OPERATIONS_INTERVAL: (DEFAULT_OPERATIONS_INTERVAL, MIN_OPERATIONS_INTERVAL),
+    CONF_EXPORT_INTERVAL: (DEFAULT_EXPORT_INTERVAL, MIN_EXPORT_INTERVAL),
+    CONF_UNITS_INTERVAL: (DEFAULT_UNITS_INTERVAL, MIN_UNITS_INTERVAL),
+    CONF_USER_INTERVAL: (DEFAULT_USER_INTERVAL, MIN_USER_INTERVAL),
+}
 
 # Bis 0.4.x hieß das Intervall der Einsätze `scan_interval` (Standard 30 s).
 LEGACY_CONF_SCAN_INTERVAL: Final = "scan_interval"
 
-# Fahrzeuge (beide APIs): 1 Request / Minute. Das Fahrzeug-Intervall ist das
-# Intervall der Quell-API, aber nie kürzer als das.
-UNITS_MIN_INTERVAL: Final = 60
-
-# Mindestabstand zwischen zwei Anfragen an denselben Endpunkt (Sekunden).
-# Der Client hält ihn selbst ein – auch über ein Neuladen des Eintrags
-# hinweg –, damit Home Assistant gar nicht erst in ein Rate Limit läuft.
+# Mindestabstand zwischen zwei Anfragen an denselben Endpunkt (Sekunden),
+# Rate Limit plus ~10 % Reserve. Der Client hält ihn selbst ein – auch über
+# ein Neuladen oder Neuanlegen des Eintrags hinweg (je Token) –, damit Home
+# Assistant gar nicht erst in ein Rate Limit läuft.
 ENDPOINT_MIN_SPACING: Final[dict[str, float]] = {
-    "/operations/active": 5,
-    "/operations/last": 5,
-    "/operations/units": 60,
-    "/ooelfv/export/events": 5,
-    "/ooelfv/export/units": 60,
-    "/user/absence": 0.6,
+    "/operations/active": 5.5,
+    "/operations/last": 5.5,
+    "/operations/units": 61,
+    "/ooelfv/export/events": 5.5,
+    "/ooelfv/export/units": 61,
+    "/user/absence": 1.1,
 }
 
-# Die drei APIs (Schlüssel für Statistik und Diagnose-Entitäten), erkannt am
-# Pfad-Anfang.
+# Bereiche für Statistik und Diagnose-Entitäten am Gerät „FireOPS“.
 API_OPERATIONS: Final = "operations"
 API_EXPORT: Final = "export"
+API_UNITS: Final = "units"
 API_USER: Final = "user"
+# Erst exakte Pfade (Fahrzeuge aus beiden APIs), dann Pfad-Anfänge.
+API_PATHS: Final[dict[str, str]] = {
+    "/operations/units": API_UNITS,
+    "/ooelfv/export/units": API_UNITS,
+}
 API_PREFIXES: Final[dict[str, str]] = {
     "/operations/": API_OPERATIONS,
     "/ooelfv/": API_EXPORT,
     "/user/": API_USER,
 }
-ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_USER)
+ALL_APIS: Final = (API_OPERATIONS, API_EXPORT, API_UNITS, API_USER)
+
+# Bei HTTP 429 wird zusätzlich zu `Retry-After` so viele Sekunden gewartet.
+RETRY_AFTER_MARGIN: Final = 1
 
 # Bei HTTP 429 (oder wenn der Client selbst warten muss) behalten die
 # Entitäten ihre letzten Werte, solange diese höchstens so alt sind – bzw.

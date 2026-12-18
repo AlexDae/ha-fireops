@@ -45,17 +45,17 @@ from .api import (
 from .const import (
     CONF_EXPORT_INTERVAL,
     CONF_OPERATIONS_INTERVAL,
+    CONF_UNITS_INTERVAL,
     CONF_USER_INTERVAL,
-    DEFAULT_EXPORT_INTERVAL,
-    DEFAULT_OPERATIONS_INTERVAL,
-    DEFAULT_USER_INTERVAL,
     DOMAIN,
+    INTERVALS,
     LOGGER,
+    MAX_INTERVAL,
     PERMISSION_ABSENCE_MANAGE,
     PERMISSION_EVENT_EXPORT,
     PERMISSION_UNIT_READ,
+    RETRY_AFTER_MARGIN,
     STALE_DATA_LIMIT,
-    UNITS_MIN_INTERVAL,
 )
 from .models import OperationsData, parse_datetime, unit_key
 from .tracking import RequestTracker
@@ -164,12 +164,6 @@ class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
         """Nach jeder Abfrage (auch fehlgeschlagener) die Diagnose aktualisieren."""
         self.tracker.async_notify()
 
-    def _set_base_interval(self, interval: timedelta) -> None:
-        """Grund-Intervall ändern (z. B. Fahrzeuge nach Quellwechsel)."""
-        self.base_interval = interval
-        if self.update_interval is not None:
-            self.update_interval = interval
-
     def _success(self, data: DataT) -> DataT:
         """Neue Daten übernehmen; ein Rate-Limit-Aufschub endet."""
         self.data_updated = dt_util.utcnow()
@@ -190,14 +184,16 @@ class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
 
         Die Entitäten bleiben verfügbar, solange die Daten nicht älter als
         `STALE_DATA_LIMIT` (bzw. 3 Intervalle) sind. Die nächste Abfrage kommt
-        nach `Retry-After`; ohne Angabe nach dem Intervall, mindestens 60 s.
+        nach `Retry-After` + 1 s; ohne Angabe nach dem Intervall, mind. 60 s.
         Gibt es keine (jungen) Daten, wird die Abfrage als fehlgeschlagen
         gemeldet – die Entitäten werden „nicht verfügbar“.
         """
         if not self._data_fresh():
             raise self._api_error(err)
-        if err.retry_after:
-            delay = timedelta(seconds=max(1, err.retry_after))
+        if err.retry_after is not None:
+            # Server-Angabe plus Reserve; lokal ist sie schon aufgerundet.
+            margin = 0 if err.local else RETRY_AFTER_MARGIN
+            delay = timedelta(seconds=max(1, err.retry_after + margin))
         else:
             delay = max(self.base_interval, timedelta(seconds=60))
         if self.update_interval is not None:
@@ -232,9 +228,11 @@ class FireOpsCoordinator[DataT](DataUpdateCoordinator[DataT]):
         create_permission_issue(self.hass, self.config_entry, permission)
 
 
-def option_interval(entry: FireOpsConfigEntry, key: str, default: int) -> timedelta:
-    """Intervall aus den Optionen (Sekunden)."""
-    return timedelta(seconds=int(entry.options.get(key, default)))
+def option_interval(entry: FireOpsConfigEntry, key: str) -> timedelta:
+    """Intervall aus den Optionen, begrenzt auf Minimum und Maximum."""
+    default, minimum = INTERVALS[key]
+    seconds = int(entry.options.get(key, default))
+    return timedelta(seconds=min(MAX_INTERVAL, max(minimum, seconds)))
 
 
 # ----------------------------------------------------------------------
@@ -259,9 +257,7 @@ class OperationsCoordinator(FireOpsCoordinator[OperationsData]):
             client,
             tracker,
             "operations",
-            option_interval(
-                entry, CONF_OPERATIONS_INTERVAL, DEFAULT_OPERATIONS_INTERVAL
-            ),
+            option_interval(entry, CONF_OPERATIONS_INTERVAL),
         )
 
     async def _async_update_data(self) -> OperationsData:
@@ -307,7 +303,7 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
             client,
             tracker,
             "export_events",
-            option_interval(entry, CONF_EXPORT_INTERVAL, DEFAULT_EXPORT_INTERVAL),
+            option_interval(entry, CONF_EXPORT_INTERVAL),
         )
         self.permitted = True
 
@@ -341,17 +337,6 @@ class ExportEventsCoordinator(FireOpsCoordinator[list[dict[str, Any]]]):
 # ----------------------------------------------------------------------
 
 
-def units_interval(entry: FireOpsConfigEntry, from_export: bool) -> timedelta:
-    """Fahrzeug-Intervall: das der Quell-API, aber mindestens 1 Minute."""
-    if from_export:
-        source = option_interval(entry, CONF_EXPORT_INTERVAL, DEFAULT_EXPORT_INTERVAL)
-    else:
-        source = option_interval(
-            entry, CONF_OPERATIONS_INTERVAL, DEFAULT_OPERATIONS_INTERVAL
-        )
-    return max(source, timedelta(seconds=UNITS_MIN_INTERVAL))
-
-
 class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
     """Fahrzeuge: bevorzugt aus der ÖÖLFV-API (mit Position), sonst Operations API."""
 
@@ -364,7 +349,12 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
     ) -> None:
         """Coordinator anlegen (Limit beider Quellen: 1 Request / Minute)."""
         super().__init__(
-            hass, entry, client, tracker, "units", units_interval(entry, True)
+            hass,
+            entry,
+            client,
+            tracker,
+            "units",
+            option_interval(entry, CONF_UNITS_INTERVAL),
         )
         self.export_permitted = True
         self.operations_permitted = True
@@ -395,7 +385,6 @@ class UnitsCoordinator(FireOpsCoordinator[dict[str, dict[str, Any]]]):
                     "Token ohne event:export – Fahrzeuge aus der Operations API"
                 )
                 self.export_permitted = False
-                self._set_base_interval(units_interval(self.config_entry, False))
                 create_permission_issue(
                     self.hass, self.config_entry, PERMISSION_EVENT_EXPORT
                 )
@@ -478,7 +467,7 @@ class AbsenceCoordinator(FireOpsCoordinator[AbsenceData]):
             client,
             tracker,
             "absence",
-            option_interval(entry, CONF_USER_INTERVAL, DEFAULT_USER_INTERVAL),
+            option_interval(entry, CONF_USER_INTERVAL),
         )
         self.permitted = True
 

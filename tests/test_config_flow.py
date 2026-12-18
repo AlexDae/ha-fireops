@@ -164,7 +164,12 @@ async def test_replace_token(
     assert mock_entry.state is ConfigEntryState.LOADED
 
 
-INTERVALS = ("operations_interval", "export_interval", "user_interval")
+INTERVALS = (
+    "operations_interval",
+    "export_interval",
+    "units_interval",
+    "user_interval",
+)
 
 
 async def test_options_with_absence(
@@ -185,6 +190,7 @@ async def test_options_with_absence(
         {
             "operations_interval": 60,
             "export_interval": 90,
+            "units_interval": 120,
             "user_interval": 10,
             "absence_duration": 12,
         },
@@ -193,13 +199,14 @@ async def test_options_with_absence(
     assert mock_entry.options == {
         "operations_interval": 60,
         "export_interval": 90,
+        "units_interval": 120,
         "user_interval": 10,
         "absence_duration": 12,
     }
     data = mock_entry.runtime_data
     assert data.operations.update_interval.total_seconds() == 60
     assert data.export_events.update_interval.total_seconds() == 90
-    assert data.units.base_interval.total_seconds() == 90
+    assert data.units.base_interval.total_seconds() == 120
     assert data.absence.update_interval.total_seconds() == 10
 
 
@@ -208,16 +215,16 @@ async def test_default_intervals_are_api_limits(
     aioclient_mock: AiohttpClientMocker,
     mock_entry: MockConfigEntry,
 ) -> None:
-    """Ohne Optionen: so schnell, wie die Rate Limits es erlauben."""
+    """Ohne Optionen: Rate Limit plus Reserve."""
     mock_entry.add_to_hass(hass)
     mock_api(aioclient_mock)
     await hass.config_entries.async_setup(mock_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     data = mock_entry.runtime_data
-    assert data.operations.update_interval.total_seconds() == 5
-    assert data.export_events.update_interval.total_seconds() == 5
-    assert data.units.update_interval.total_seconds() == 60
-    assert data.absence.update_interval.total_seconds() == 1
+    assert data.operations.update_interval.total_seconds() == 6
+    assert data.export_events.update_interval.total_seconds() == 6
+    assert data.units.update_interval.total_seconds() == 62
+    assert data.absence.update_interval.total_seconds() == 2
 
 
 async def test_options_below_limit_are_raised(
@@ -236,13 +243,37 @@ async def test_options_below_limit_are_raised(
         {
             "operations_interval": 1,
             "export_interval": 1,
+            "units_interval": 10,
             "user_interval": 0,
             "absence_duration": 24,
         }
     )
-    assert result["data"]["operations_interval"] == 5
-    assert result["data"]["export_interval"] == 5
-    assert result["data"]["user_interval"] == 1
+    assert result["data"]["operations_interval"] == 6
+    assert result["data"]["export_interval"] == 6
+    assert result["data"]["units_interval"] == 62
+    assert result["data"]["user_interval"] == 2
+
+
+async def test_stored_intervals_below_minimum_are_raised(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Gespeicherte Werte aus 0.5.0 (5 s / 1 s) gelten mit dem neuen Minimum."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_API_TOKEN: TOKEN},
+        options={"operations_interval": 5, "export_interval": 5, "user_interval": 1},
+        unique_id="abc",
+        version=2,
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    mock_api(aioclient_mock)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    data = entry.runtime_data
+    assert data.operations.update_interval.total_seconds() == 6
+    assert data.export_events.update_interval.total_seconds() == 6
+    assert data.absence.update_interval.total_seconds() == 2
 
 
 async def test_options_without_absence_permission(
@@ -260,7 +291,12 @@ async def test_options_without_absence_permission(
     assert set(result["data_schema"].schema) == set(INTERVALS)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"operations_interval": 45, "export_interval": 45, "user_interval": 45},
+        {
+            "operations_interval": 45,
+            "export_interval": 45,
+            "units_interval": 90,
+            "user_interval": 45,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
 

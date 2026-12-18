@@ -3,32 +3,32 @@
     "step": {
       "user": {
         "title": "Connect FireOPS",
-        "description": "Create a personal API token at {token_url} and paste it here. Missing optional permissions are reported later as a repair issue.",
+        "description": "How to create the token:\n\n1. Open **[API Tokens]({token_url})** in FireOPS (top right, click your name → **API Tokens**).\n2. Enter a **Token Name**, e.g. `Home Assistant`.\n3. Under **Berechtigungen** (permissions) tick:\n   - `operation:read` – **required**: current and last operations\n   - `event:export` – recommended: address, radio group, alerted units, vehicle positions (only for users with the FireOPS role `admin`, `command` or `edge_device`)\n   - `unit:read` – vehicle status if `event:export` is not possible\n   - `absence:manage` – optional: show and switch your absence\n   - Leave everything else **unticked**.\n4. Click **Anlegen** (create) and **copy the token right away**.\n5. Paste the token below and **Submit**.\n\nIf an optional permission is missing, the integration skips that part and reports it under **Settings → Repairs**.\n\n**Important:** The rate limits apply per FireOPS user account. If another program uses your account for the same data (e.g. an older REST sensor with its own token), both share the limit.",
         "data": {
           "api_token": "API token"
         },
         "data_description": {
-          "api_token": "Personal API token. Required permission: operation:read. Optional: unit:read (vehicles), event:export (ÖÖLFV details and vehicle positions), absence:manage (absence)."
+          "api_token": "The copied token, e.g. `12|AbC…`. It is only stored in Home Assistant."
         }
       },
       "reauth_confirm": {
         "title": "Renew FireOPS token",
-        "description": "FireOPS rejected the stored token. Until a new one is entered, no further requests are made. Create a new token at {token_url}.",
+        "description": "FireOPS rejected the stored token (deleted or invalid). No more requests are made until a new one is entered.\n\nHow to create the token:\n\n1. Open **[API Tokens]({token_url})** in FireOPS (top right, click your name → **API Tokens**).\n2. Enter a **Token Name**, e.g. `Home Assistant`.\n3. Under **Berechtigungen** (permissions) tick:\n   - `operation:read` – **required**: current and last operations\n   - `event:export` – recommended: address, radio group, alerted units, vehicle positions (only for users with the FireOPS role `admin`, `command` or `edge_device`)\n   - `unit:read` – vehicle status if `event:export` is not possible\n   - `absence:manage` – optional: show and switch your absence\n   - Leave everything else **unticked**.\n4. Click **Anlegen** (create) and **copy the token right away**.\n5. Paste the token below and **Submit**.\n\nIf an optional permission is missing, the integration skips that part and reports it under **Settings → Repairs**.\n\n**Important:** The rate limits apply per FireOPS user account. If another program uses your account for the same data (e.g. an older REST sensor with its own token), both share the limit.",
         "data": {
           "api_token": "API token"
         },
         "data_description": {
-          "api_token": "Personal API token. Required permission: operation:read. Optional: unit:read (vehicles), event:export (ÖÖLFV details and vehicle positions), absence:manage (absence)."
+          "api_token": "The copied token, e.g. `12|AbC…`. It is only stored in Home Assistant."
         }
       },
       "reconfigure": {
         "title": "Change FireOPS token",
-        "description": "Enter a new token, e.g. after changing its permissions at {token_url}.",
+        "description": "Enter a new token, e.g. to change the permissions. If you only changed ticks on the existing token, **⋮ → Reload** is enough.\n\nHow to create the token:\n\n1. Open **[API Tokens]({token_url})** in FireOPS (top right, click your name → **API Tokens**).\n2. Enter a **Token Name**, e.g. `Home Assistant`.\n3. Under **Berechtigungen** (permissions) tick:\n   - `operation:read` – **required**: current and last operations\n   - `event:export` – recommended: address, radio group, alerted units, vehicle positions (only for users with the FireOPS role `admin`, `command` or `edge_device`)\n   - `unit:read` – vehicle status if `event:export` is not possible\n   - `absence:manage` – optional: show and switch your absence\n   - Leave everything else **unticked**.\n4. Click **Anlegen** (create) and **copy the token right away**.\n5. Paste the token below and **Submit**.\n\nIf an optional permission is missing, the integration skips that part and reports it under **Settings → Repairs**.\n\n**Important:** The rate limits apply per FireOPS user account. If another program uses your account for the same data (e.g. an older REST sensor with its own token), both share the limit.",
         "data": {
           "api_token": "API token"
         },
         "data_description": {
-          "api_token": "Personal API token. Required permission: operation:read. Optional: unit:read (vehicles), event:export (ÖÖLFV details and vehicle positions), absence:manage (absence)."
+          "api_token": "The copied token, e.g. `12|AbC…`. It is only stored in Home Assistant."
         }
       }
     },
@@ -52,17 +52,20 @@
       "init": {
         "title": "FireOPS options",
         "data": {
-          "operations_interval": "Polling interval Operations API",
-          "export_interval": "Polling interval ÖÖLFV API",
-          "user_interval": "Polling interval User API",
+          "operations_interval": "Polling interval operations (Operations API)",
+          "export_interval": "Polling interval operation details (ÖÖLFV API)",
+          "units_interval": "Polling interval vehicles",
+          "user_interval": "Polling interval absence (User API)",
           "absence_duration": "Absence duration when switched on"
         },
         "data_description": {
-          "operations_interval": "Active and recent operations. Limit: one request per 5 seconds each – cannot go lower. Default 5 s.",
-          "export_interval": "Operation details from the ÖÖLFV API. Limit: 12 requests per minute (5 s). Default 5 s. Vehicles follow their source API, but at most once per minute (limit).",
-          "user_interval": "Absence. Limit: 100 requests per minute. Default 1 s.",
+          "operations_interval": "Active and recent operations – the trigger for automations. Limit: one request per 5 seconds per endpoint. Minimum and default 6 s (with margin).",
+          "export_interval": "Address, radio group, alerted units etc. Limit: 12 requests per minute. Minimum and default 6 s.",
+          "units_interval": "Status and position of the vehicles (ÖÖLFV API, without event:export from the Operations API). Limit: one request per minute. Minimum and default 62 s.",
+          "user_interval": "Your absence. Limit reported by FireOPS: 60 requests per minute. Minimum and default 2 s. Refreshed immediately after your own changes.",
           "absence_duration": "Switching on “Absence” sets an absence from now for this many hours (max. 720 = 30 days). The FireOPS API always requires an end."
-        }
+        },
+        "description": "The limits apply per FireOPS user account. If other programs query the same data with the same account (e.g. additional tokens), they share the limit – increase the intervals then."
       }
     }
   },

@@ -10,12 +10,12 @@ FireOPS                                   Home Assistant
 ───────                                   ─────────────────────────────────────────────
                          ein Token
 /operations/active ┐                      ┌► Aktueller Einsatz ┐
-/operations/last   ┘──► OperationsCoordinator (5 s, Auslöser)   ├─ OperationView
-/ooelfv/export/events ► ExportEventsCoordinator (5 s, langsam)  ┤  (Zusammenführung
+/operations/last   ┘──► OperationsCoordinator (6 s, Auslöser)   ├─ OperationView
+/ooelfv/export/events ► ExportEventsCoordinator (6 s, langsam)  ┤  (Zusammenführung
                                           └► Letzter Einsatz   ┘   über num_1/eid)
 /ooelfv/export/units  ┐
-/operations/units     ┘► UnitsCoordinator (≥ 60 s) ─► ein Gerät je Fahrzeug
-/user/absence ◄──────► AbsenceCoordinator (1 s) ─► Abwesenheit (Schalter, Datum, Aktionen)
+/operations/units     ┘► UnitsCoordinator (62 s) ─► ein Gerät je Fahrzeug
+/user/absence ◄──────► AbsenceCoordinator (2 s) ─► Abwesenheit (Schalter, Datum, Aktionen)
 
         alle Anfragen ──► RequestTracker (Abstände, Statistik) ─► Gerät „FireOPS“
 ```
@@ -23,8 +23,8 @@ FireOPS                                   Home Assistant
 Alle Abfragen nutzen **einen** `FireOpsClient` mit **einem** Token. Jeder
 Coordinator macht pro Intervall genau eine Abfrage (Operations: zwei
 Endpunkte), egal wie viele Entitäten an ihm hängen. Die Intervalle (in
-Klammern die Standardwerte) sind je API einstellbar: Operations, ÖÖLFV,
-User. Fahrzeuge folgen ihrer Quell-API, mindestens 60 s.
+Klammern die Standardwerte = Minimum: Rate Limit plus ~10 % Reserve) sind
+je Bereich einstellbar: Einsätze, Einsatzdetails, Fahrzeuge, Abwesenheit.
 
 ## Dateien
 
@@ -94,17 +94,21 @@ dem sie erlaubt ist.
 
 ## Mindestabstände, Rate Limits und Gerät „FireOPS“
 
-Der `RequestTracker` (`tracking.py`) gehört zum Eintrag, nicht zum Client,
-und liegt in `hass.data` – er überlebt also ein Neuladen.
+Der `RequestTracker` (`tracking.py`) gehört zum **Token** (Schlüssel =
+`unique_id` des Eintrags, ein Hash des Tokens), nicht zum Client, und liegt
+in `hass.data`. Er überlebt also ein Neuladen und auch Löschen und
+Neuanlegen des Eintrags mit demselben Token – erst ein HA-Neustart setzt ihn
+zurück. Die Limits gelten laut FireOPS pro **Benutzer-Account**; andere
+Programme desselben Accounts kann die Integration nicht sehen.
 
 1. **Mindestabstand je Endpunkt** (`ENDPOINT_MIN_SPACING`, aus den Rate
-   Limits): Vor jeder Anfrage prüft der Client, wann derselbe Endpunkt zuletzt
+   Limits plus ~10 % Reserve): Vor jeder Anfrage prüft der Client, wann derselbe Endpunkt zuletzt
    gefragt wurde. Bis 10 s Rest wartet er, sonst wirft er
    `FireOpsRateLimitError(local=True)` – ohne Server-Anfrage, ohne Eintrag in
    der Statistik.
 2. **HTTP 429 vom Server oder lokale Sperre:** `FireOpsCoordinator._rate_limited`
    liefert die bisherigen Daten zurück (Entitäten bleiben verfügbar) und
-   setzt `update_interval` vorübergehend auf `Retry-After` (ohne Angabe:
+   setzt `update_interval` vorübergehend auf `Retry-After` + 1 s (ohne Angabe:
    Intervall, mind. 60 s). Die nächste erfolgreiche Abfrage stellt das
    Grund-Intervall wieder her. Sind die Daten älter als `STALE_DATA_LIMIT`
    (5 min, bzw. 3 Intervalle), wird normal `UpdateFailed` geworfen → „nicht
@@ -113,7 +117,10 @@ und liegt in `hass.data` – er überlebt also ein Neuladen.
    aktiven Einsätze mit der vorigen Liste der letzten Einsätze kombiniert.
 3. **Statistik je API** (`ApiStats`): Der Client meldet jede Anfrage
    (Start, Antwortzeit, `X-RateLimit-*`-Header, Erfolg/Fehlerart). Zuordnung
-   über den Pfad-Anfang (`/operations/`, `/ooelfv/`, `/user/`).
+   über den Pfad: Fahrzeug-Endpunkte beider APIs → Bereich „Fahrzeuge“,
+   sonst Pfad-Anfang (`/operations/`, `/ooelfv/`, `/user/`). Jede Antwort
+   wird zusätzlich auf Debug-Ebene geloggt (Status, Dauer,
+   `X-RateLimit-Limit/-Remaining`, `Retry-After` – nie Token oder Inhalt).
 4. **Benachrichtigung:** Jeder Coordinator ruft nach jeder Abfrage
    `tracker.async_notify()` (`_async_refresh_finished`). Darauf hören die
    Entitäten am Gerät „FireOPS“ (`FireOpsServiceEntity`) – auch nach

@@ -29,6 +29,7 @@ from .const import (
     ALL_APIS,
     API_EXPORT,
     API_OPERATIONS,
+    API_UNITS,
     API_USER,
     EXPORT_TIME_ZONE,
     MAX_STATE_LENGTH,
@@ -411,10 +412,13 @@ class DataAgeSensor(FireOpsServiceEntity, SensorEntity):
         return coordinator.data_updated if coordinator else None
 
 
-# Anzeigenamen der APIs (Platzhalter `{api}` in den Entitätsnamen).
+# Anzeigenamen der Bereiche (Platzhalter `{api}` in den Entitätsnamen).
+# „ÖÖLFV-API“ = nur Einsatzdetails; die Fahrzeuge (aus der ÖÖLFV-API oder
+# ersatzweise der Operations API) haben seit 0.5.1 einen eigenen Bereich.
 API_NAMES: dict[str, str] = {
     API_OPERATIONS: "Operations API",
     API_EXPORT: "ÖÖLFV-API",
+    API_UNITS: "Fahrzeuge",
     API_USER: "User API",
 }
 
@@ -427,6 +431,8 @@ def api_coordinator(
         return data.operations
     if api == API_EXPORT:
         return data.export_events
+    if api == API_UNITS:
+        return data.units
     return data.absence
 
 

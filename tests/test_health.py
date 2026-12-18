@@ -90,7 +90,10 @@ async def test_api_status_and_counters(
     assert state(hass, "sensor.fireops_operations_api_status") == "ok"
     assert state(hass, "sensor.fireops_operations_api_fehler") == "0"
     assert state(hass, "sensor.fireops_oolfv_api_status") == "no_permission"
-    assert state(hass, "sensor.fireops_oolfv_api_fehler") == "2"
+    assert state(hass, "sensor.fireops_oolfv_api_fehler") == "1"
+    # Fahrzeuge: ÖÖLFV verboten -> Operations API liefert sie.
+    assert state(hass, "sensor.fireops_fahrzeuge_status") == "ok"
+    assert state(hass, "sensor.fireops_fahrzeuge_fehler") == "1"
     assert state(hass, "sensor.fireops_oolfv_api_letzter_fehler") == (
         "This action is unauthorized."
     )
@@ -142,8 +145,9 @@ async def test_disabled_health_sensors(
     # active + last
     assert state(hass, "sensor.fireops_operations_api_anfragen") == "2"
     assert state(hass, "sensor.fireops_operations_api_antwortzeit") != STATE_UNKNOWN
-    assert state(hass, "sensor.fireops_operations_api_abfrage_intervall") == "5.0"
-    assert state(hass, "sensor.fireops_user_api_abfrage_intervall") == "1.0"
+    assert state(hass, "sensor.fireops_operations_api_abfrage_intervall") == "6.0"
+    assert state(hass, "sensor.fireops_user_api_abfrage_intervall") == "2.0"
+    assert state(hass, "sensor.fireops_fahrzeuge_abfrage_intervall") == "62.0"
     assert state(hass, "sensor.fireops_operations_api_letzte_anfrage") != (
         STATE_UNKNOWN
     )
@@ -188,10 +192,10 @@ async def test_client_keeps_minimum_spacing(
     await hass.async_block_till_done()
     # Kein Server-Treffer, keine Statistik-Fehler, Daten bleiben.
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
-    assert state(hass, "sensor.fireops_oolfv_api_rate_limit_treffer") == "0"
+    assert state(hass, "sensor.fireops_fahrzeuge_rate_limit_treffer") == "0"
     assert state(hass, "sensor.tank_status") == "FW"
 
-    await tick(hass, freezer, 61)
+    await tick(hass, freezer, 63)
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 2
 
 
@@ -216,11 +220,12 @@ async def test_vehicles_keep_data_on_rate_limit(
         json={"message": "Too Many Attempts."},
         headers={"Retry-After": "30"},
     )
-    await tick(hass, freezer, 61)
+    await tick(hass, freezer, 63)
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
     assert state(hass, "sensor.tank_status") == "FW"
-    assert state(hass, "sensor.fireops_oolfv_api_status") == "rate_limited"
-    assert mock_entry.runtime_data.units.update_interval.total_seconds() == 30
+    assert state(hass, "sensor.fireops_fahrzeuge_status") == "rate_limited"
+    # Retry-After 30 + 1 s Reserve
+    assert mock_entry.runtime_data.units.update_interval.total_seconds() == 31
 
 
 async def test_absence_keeps_data_on_rate_limit(
@@ -284,3 +289,28 @@ async def test_diagnostics_without_absence(
     await setup_entry(hass, mock_entry)
     result = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     assert result["absence"] == {"enabled": False}
+
+
+async def test_tracker_survives_delete_and_readd(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_entry: MockConfigEntry,
+) -> None:
+    """Eintrag löschen und mit demselben Token neu anlegen: kein sofortiges 429."""
+    mock_api(aioclient_mock, export_units=[export_unit()])
+    await setup_entry(hass, mock_entry)
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
+    await hass.config_entries.async_remove(mock_entry.entry_id)
+    await hass.async_block_till_done()
+
+    again = MockConfigEntry(
+        domain=DOMAIN,
+        data=dict(mock_entry.data),
+        unique_id=mock_entry.unique_id,
+        version=2,
+        minor_version=2,
+    )
+    await setup_entry(hass, again)
+    # Fahrzeuge: keine neue Anfrage, letzte Daten sofort da.
+    assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
+    assert state(hass, "sensor.tank_status") == "FW"

@@ -177,7 +177,9 @@ Einsatz-Entitäten gerade „nicht verfügbar“ sind.
 | ● `sensor.fireops_datenstand_fahrzeuge` | Fahrzeuge (ÖÖLFV-API, sonst Operations API) |
 | ● `sensor.fireops_datenstand_abwesenheit` | Abwesenheit (User API); nur mit `absence:manage` |
 
-**Je API** (`operations_api`, `oolfv_api`, `user_api`), z. B.
+**Je Bereich** – `operations_api` (Einsätze), `oolfv_api` (Einsatzdetails),
+`fahrzeuge` (Fahrzeuge aus ÖÖLFV- oder Operations API), `user_api`
+(Abwesenheit) –, z. B.
 `sensor.fireops_operations_api_status`. Zähler laufen seit dem letzten Start
 von Home Assistant:
 
@@ -219,19 +221,35 @@ Token und ohne Einsatzinhalte (keine Adressen, Namen, Koordinaten).
 
 ### API-Token anlegen
 
-1. In FireOPS unter **Profil → API Tokens**
-   (`https://einsatz.bfk-perg.at/user/api-tokens`) einen Token erstellen.
-2. Permissions wählen:
-   - `operation:read` – **Pflicht**
-   - `event:export` – für Einsatzdetails und Fahrzeugpositionen. Dein Konto
-     braucht dafür im Team die Rolle **admin, command oder edge_device**.
-   - `unit:read` – Fahrzeuge, falls `event:export` nicht möglich ist
-   - `absence:manage` – für die Abwesenheit
-3. Den Token kopieren; er wird nur einmal angezeigt.
+Dieselbe Anleitung steht auch im Einrichtungsdialog.
+
+1. In FireOPS **[API Tokens](https://einsatz.bfk-perg.at/user/api-tokens)**
+   öffnen (oben rechts auf deinen Namen → **API Tokens**).
+2. Unter **Token Name** einen Namen eintragen, z. B. `Home Assistant`.
+3. Unter **Berechtigungen** diese Häkchen setzen:
+
+   | Berechtigung | wofür | nötig? |
+   |---|---|---|
+   | `operation:read` | aktuelle und letzte Einsätze | **Pflicht** |
+   | `event:export` | Adresse, Funkgruppe, alarmierte Einheiten, Einsatzzeiten, **Fahrzeugpositionen** | empfohlen – nur für Benutzer mit der FireOPS-Rolle `admin`, `command` oder `edge_device` |
+   | `unit:read` | Fahrzeugstatus, falls `event:export` nicht möglich ist | optional |
+   | `absence:manage` | eigene Abwesenheit anzeigen und schalten | optional |
+
+   Alle anderen Häkchen **nicht** setzen – ein Token sollte nur so viel
+   dürfen wie nötig.
+4. **Anlegen** klicken und den angezeigten Token **sofort kopieren**.
+5. In Home Assistant einfügen (siehe [Einrichtung](#einrichtung)).
 
 Der Token muss von **deinem** Konto stammen, denn die Abwesenheit gehört
-immer dem Token-Besitzer. Abfragen deiner Handy-App zählen laut API nicht zu
-den Rate Limits.
+immer dem Token-Besitzer.
+
+> **Ein Token reicht – mehrere bringen nichts.** Die Rate Limits gelten
+> laut FireOPS **pro Benutzer-Account**, nicht pro Token. Fragt ein anderes
+> Programm mit deinem Account dieselben Endpunkte ab (z. B. ein älterer
+> REST-Sensor mit eigenem Token), teilen sich beide das Limit, und es kommt
+> zu „Zu viele Anfragen“. Solche Abfragen am besten abschalten. Welche
+> Tokens zuletzt benutzt wurden, zeigt die Seite **API Tokens**
+> („Zuletzt verwendet vor …“).
 
 ## Installation
 
@@ -265,7 +283,9 @@ Repository privat ist, bitte Variante A verwenden. Ist es öffentlich:
 
 1. **Einstellungen → Geräte & Dienste → Integration hinzufügen**
 2. Nach **FireOPS (unofficial)** suchen
-3. API-Token einfügen → **Absenden**
+3. Der Dialog erklärt Schritt für Schritt, wie der Token angelegt wird
+   (siehe [API-Token anlegen](#api-token-anlegen)). Token einfügen →
+   **Absenden**
 
 Der Token wird mit **einer** Anfrage geprüft (aktive Einsätze). Mögliche
 Meldungen:
@@ -299,24 +319,25 @@ FireOPS → ⋮ → Neu laden**. Hast du einen neuen Token angelegt:
 
 **Geräte & Dienste → FireOPS → Konfigurieren:**
 
-Je API ein **Abfrage-Intervall**. Standard ist jeweils so schnell, wie die
-FireOPS-Rate-Limits es erlauben; kürzere Werte lässt der Dialog nicht zu.
+Je Bereich ein **Abfrage-Intervall**. Standard ist jeweils das Rate Limit
+plus etwa 10 % Reserve; kürzere Werte sind nicht möglich (auch gespeicherte
+ältere Werte werden angehoben).
 
-| Option | Standard | erlaubt | API-Limit |
+| Option | Standard = Minimum | Endpunkt | Limit |
 |---|---|---|---|
-| Abfrage-Intervall Operations API (aktive + letzte Einsätze) | 5 s | 5–600 s | je 1 Anfrage / 5 s |
-| Abfrage-Intervall ÖÖLFV-API (Einsatzdetails) | 5 s | 5–600 s | 12 / Minute |
-| Abfrage-Intervall User API (Abwesenheit) | 1 s | 1–600 s | 100 / Minute |
-| Dauer beim Einschalten der Abwesenheit | 24 h | 1–720 h | – (nur mit `absence:manage`) |
+| Abfrage-Intervall Einsätze (Operations API) | 6 s | `/operations/active` + `/operations/last` | je 1 Anfrage / 5 s |
+| Abfrage-Intervall Einsatzdetails (ÖÖLFV-API) | 6 s | `/ooelfv/export/events` | 12 / Minute |
+| Abfrage-Intervall Fahrzeuge | 62 s | `/ooelfv/export/units`, ohne `event:export` `/operations/units` | 1 / Minute |
+| Abfrage-Intervall Abwesenheit (User API) | 2 s | `/user/absence` | 60 / Minute laut Header (Doku: 100) |
+| Dauer beim Einschalten der Abwesenheit | 24 h (1–720 h) | – | nur mit `absence:manage` |
 
-**Fahrzeuge** haben kein eigenes Intervall: Sie werden so oft abgefragt wie
-ihre Quell-API (ÖÖLFV, sonst Operations), aber höchstens **einmal pro
-Minute** – mehr erlaubt FireOPS für Fahrzeuge nicht.
+Maximum für alle Intervalle: 600 s. Das Intervall zählt ab dem Ende einer
+Abfrage. Die ÖÖLFV-API braucht oft viele Sekunden für eine Antwort
+(Zeitüberschreitung nach 60 s). Nach eigenen Änderungen an der Abwesenheit
+wird sofort neu abgefragt.
 
-Das Intervall zählt ab dem Ende einer Abfrage. Die ÖÖLFV-API braucht oft
-viele Sekunden für eine Antwort (Zeitüberschreitung nach 60 s); „5 s“
-heißt dort also „5 s nach der letzten Antwort“. Nach eigenen Änderungen an
-der Abwesenheit wird sofort neu abgefragt.
+Die Limits gelten **pro FireOPS-Benutzer-Account** – siehe den Hinweis bei
+[API-Token anlegen](#api-token-anlegen).
 
 **Schutz vor „Zu viele Anfragen“ (HTTP 429):**
 
@@ -327,7 +348,8 @@ der Abwesenheit wird sofort neu abgefragt.
 - Antwortet FireOPS trotzdem mit 429 (z. B. weil ein anderes Programm mit
   demselben Konto fragt), **bleiben die letzten Werte sichtbar**, statt auf
   „nicht verfügbar“ zu springen. Die nächste Abfrage kommt nach der von
-  FireOPS genannten Wartezeit (`Retry-After`, ohne Angabe nach 60 s).
+  FireOPS genannten Wartezeit (`Retry-After` plus 1 s Reserve, ohne Angabe
+  nach 60 s).
 - Das gilt höchstens **5 Minuten** lang (bei langen Intervallen: 3
   Intervalle). Sind die Daten älter, werden die Entitäten „nicht
   verfügbar“ – veraltete Einsatzdaten sollen nicht als aktuell erscheinen.
@@ -393,8 +415,8 @@ Funkgruppe) können einige Sekunden nach dem Auslöser ankommen.
   ausschließen.
 - Fahrzeugpositionen werden wie jeder `device_tracker` im Verlauf gespeichert.
 - **Datenbank:** Die Sensoren „Datenstand …“ ändern sich bei jeder Abfrage –
-  mit den Standard-Intervallen alle paar Sekunden (Abwesenheit jede
-  Sekunde). Das sind viele Einträge in der Datenbank. Wer den Verlauf dieser
+  mit den Standard-Intervallen alle paar Sekunden (Abwesenheit alle
+  2 Sekunden). Das sind viele Einträge in der Datenbank. Wer den Verlauf dieser
   Werte nicht braucht, schließt sie aus (`configuration.yaml`, danach Home
   Assistant neu starten):
 
@@ -422,7 +444,7 @@ versehentlich etwas eingecheckt wird – Details in
 | Alle FireOPS-Entitäten „nicht verfügbar“ | Hinweis „Erneut authentifizieren“ prüfen; sonst Log (siehe unten) |
 | Einzelne Sensoren fehlen | Sie sind standardmäßig deaktiviert: Gerät → Entitäten → einschalten |
 | Werte zum letzten Einsatz fehlen teils | ÖÖLFV-Details gibt es nur bis 3 Tage nach Einsatzende |
-| „Too many requests“ im Log | Seit 0.5.0 selten: Die Integration hält die Limits selbst ein, und bei einem 429 bleiben die Werte bis zu 5 Minuten sichtbar. Häufen sich Treffer (`sensor.fireops_…_rate_limit_treffer`), fragt wohl ein anderes Programm mit demselben Konto dieselben Daten ab – Intervall in den Optionen erhöhen |
+| „Too many requests“ im Log | Die Integration hält die Limits selbst ein (mit Reserve), und bei einem 429 bleiben die Werte bis zu 5 Minuten sichtbar. Häufen sich Treffer (`sensor.fireops_…_rate_limit_treffer`), fragt fast sicher ein anderes Programm mit demselben **Account** dieselben Daten ab – auch mit einem anderen Token. In FireOPS unter **API Tokens** nachsehen, welche Tokens laufend „zuletzt verwendet“ werden, und diese Abfragen abschalten; sonst Intervall erhöhen |
 | Werte aktualisieren sich nicht | `sensor.fireops_datenstand_…` und `sensor.fireops_…_status` am Gerät „FireOPS“ zeigen, welche API hängt und warum |
 
 Ausführliches Logging: **Einstellungen → Geräte & Dienste → FireOPS → ⋮ →

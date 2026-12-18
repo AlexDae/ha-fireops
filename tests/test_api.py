@@ -51,7 +51,7 @@ async def test_retry_once_after_short_rate_limit(
     with pytest.raises(FireOpsRateLimitError) as err:
         await client(hass).async_get_active_operations()
     assert err.value.retry_after == 2
-    no_sleep.assert_awaited_once_with(2)
+    no_sleep.assert_awaited_once_with(3)  # Retry-After + 1 s Reserve
     assert aioclient_mock.call_count == 2
 
 
@@ -194,19 +194,20 @@ async def test_tracker_spacing_short_wait_and_local_limit(
 
     await api.async_get_active_operations()
     await api.async_get_active_operations()
-    # Zweite Anfrage an /operations/active: ~5 s gewartet, dann gefragt.
+    # Zweite Anfrage an /operations/active: ~5,5 s gewartet, dann gefragt.
     assert no_sleep.await_count == 1
-    assert 4 < no_sleep.await_args.args[0] <= 5
+    assert 5 < no_sleep.await_args.args[0] <= 5.5
     assert len(calls(aioclient_mock, ACTIVE_URL)) == 2
 
     await api.async_get_export_units()
     with pytest.raises(FireOpsRateLimitError) as err:
         await api.async_get_export_units()
     assert err.value.local
-    assert 55 <= err.value.retry_after <= 60
+    assert 56 <= err.value.retry_after <= 61
     assert len(calls(aioclient_mock, EXPORT_UNITS_URL)) == 1
-    assert tracker.stats["export"].requests == 1
-    assert tracker.stats["export"].rate_limit_hits == 0
+    assert tracker.stats["units"].requests == 1
+    assert tracker.stats["units"].rate_limit_hits == 0
+    assert tracker.stats["export"].requests == 0
     assert tracker.stats["operations"].requests == 2
 
 
