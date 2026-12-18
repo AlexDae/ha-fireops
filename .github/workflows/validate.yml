@@ -59,5 +59,10 @@ jobs:
       - run: python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
       - run: ruff check custom_components tests
       - run: ruff format --check custom_components tests
+      # Typprüfung gegen die Mindestversion (HA 2026.2). Ab HA 2026.9 ersetzt
+      # Probatio voluptuous; dessen Typen passen nicht zu `import voluptuous`,
+      # das HA zur Laufzeit weiter auf Probatio umleitet (siehe
+      # docs/HA-BEST-PRACTICES.md).
       - run: mypy custom_components
+        if: matrix.python-version == '3.13'
       - run: pytest -q

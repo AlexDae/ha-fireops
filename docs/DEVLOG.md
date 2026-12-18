@@ -655,3 +655,9 @@ Quality Scale. Der Besitzer hat „Abwesenheit nur für Admins“ abgelehnt
 - README: Schnellstart, Inhaltsübersicht, „Update“ (ohne Datenverlust),
   „Anwendungsfälle“ (Gold-Regel docs-use-cases).
 - 153 Tests grün, Abdeckung 99 %.
+- Nachtrag: Der erste CI-Lauf von 0.6.1 scheiterte auf Python 3.14
+  (HA 2026.10.4) an mypy: Seit HA 2026.9 ersetzt Probatio voluptuous
+  (Entwickler-Blog 30.09.2026); `import voluptuous` funktioniert zur
+  Laufzeit weiter (Alias), aber die Typen passen nicht. mypy läuft daher nur
+  gegen die Mindestversion (Python 3.13 / HA 2026.2); Tests laufen auf
+  beiden. In HA-BEST-PRACTICES.md als Breaking Change vermerkt.

@@ -56,6 +56,7 @@ der Quality Scale orientieren. Das ist unser Maßstab.
 | HA 2026.10 | `device_registry.async_get_device` veraltet (Kennungen nicht mehr eintragsübergreifend eindeutig), **fällt mit 2027.8 weg**; Nachfolger `async_get_device_by_identifier` u. a. | Gefunden durch den CI-Test mit aktuellem HA. Wir suchen Geräte jetzt über `async_entries_for_config_entry` – funktioniert in 2026.2 und neuer |
 | 20.04.2026 | Altes `device_tracker`-Plattform-API abgeschafft | wir nutzen `TrackerEntity` mit Config Entry |
 | 28.09.2026 | Gemeinsame Abbruch-Gründe im Config Flow zentral übersetzt | eigene Texte schaden nicht |
+| [30.09.2026](https://developers.home-assistant.io/blog/2026/09/30/probatio-validation-engine) | Ab HA 2026.9 validiert **Probatio** statt voluptuous (gleiche API, strengere Prüfung, andere Fehlertexte). `import voluptuous` wird zur Laufzeit auf Probatio umgeleitet; Custom Integrations brauchen keine Änderung, eine Abschaltung ist nicht angekündigt | Wir bleiben bei `import voluptuous` (Mindestversion 2026.2 hat kein Probatio). Tests laufen grün gegen 2026.10. mypy prüft nur gegen 2026.2, weil die Typen von Probatio nicht zu voluptuous-Schemas passen (in der CI 0.6.1 gefunden) |
 
 ## Regeln der Quality Scale und Stand dieser Integration (Version 0.6.1)
 
